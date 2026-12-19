@@ -459,8 +459,13 @@
   .r-loading { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem;
     padding: 2rem; text-align: center; color: var(--red-deep); font: 15px/1.5 var(--sans); }
   .r-loading[hidden] { display: none; }
-  .r-track { width: min(70vw, 260px); height: 3px; background: #f1dede; border-radius: 2px; overflow: hidden; }
-  .r-fill { height: 100%; width: 0; background: var(--red); transition: width .25s ease; }
+  .r-heart { width: 34px; height: 31px; fill: var(--red); animation: rBeat 1.1s ease-in-out infinite; }
+  @keyframes rBeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
+  .r-title { font-weight: 600; letter-spacing: .02em; }
+  .r-pc { font: 700 clamp(44px, 14vw, 64px)/1 var(--sans); color: var(--red); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .r-track { width: min(78vw, 320px); height: 10px; background: #f6e3e3; border-radius: 99px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(109,9,17,.12); }
+  .r-fill { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--red-deep), var(--red)); transition: width .3s ease; }
+  .r-sub { font-size: 13px; color: #8a5a5a; font-variant-numeric: tabular-nums; min-height: 1.5em; }
 
   /* ---------- Reduced motion: simple fades only ---------- */
   @media (prefers-reduced-motion: reduce) {
@@ -474,7 +479,7 @@
     .open-3 .letter { transform: none; }
     .open-4 .letter { animation: none; transform: translateY(-10%) scale(1.25); opacity: 1; }
     .open-4 .env-back, .open-4 .pocket, .open-4 .flap, .open-4.envelope::after { transform: none; }
-    .letter-heart.show, .letter-cta.show { animation: none; }
+    .letter-heart.show, .letter-cta.show, .r-heart { animation: none; }
     .letter-text .caret { display: none; }
 
   }
@@ -908,6 +913,7 @@ const PAYLOAD = {
     const labelEl = document.getElementById("rLabel");
     const progEl = document.getElementById("rProg");
     let loading = null, html = null, progress = 0, built = false, sections = [];
+    let got = 0, total = 0, phase = "download";   // download -> decrypt -> open
 
     function hex(buf) { return Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
 
@@ -915,7 +921,7 @@ const PAYLOAD = {
       const res = await fetch(file, { cache: "no-cache" });
       if (!res.ok) throw new Error("download");
       if (!res.body || !res.body.getReader) return new Uint8Array(await res.arrayBuffer());
-      const r = res.body.getReader(), chunks = []; let got = 0;
+      const r = res.body.getReader(), chunks = []; got = 0; total = expected;
       for (;;) {
         const step = await r.read();
         if (step.done) break;
@@ -930,24 +936,39 @@ const PAYLOAD = {
     function start(info, key) {
       if (loading) return loading;
       loading = (async function () {
-        const blob = await fetchEncrypted(info.file, info.size + 28);
+        total = info.size + 28;
+        const blob = await fetchEncrypted(info.file, total);
+        phase = "decrypt"; progress = Math.max(progress, 0.97); showProgress();
         // AES-GCM is authenticated: this returns the exact original bytes or throws.
         const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.subarray(0, 12) }, key, blob.subarray(12));
         // Extra check: SHA-256 fingerprint of the original file, computed by encrypt.js.
         if (hex(await crypto.subtle.digest("SHA-256", plain)) !== info.sha256) throw new Error("integrity");
         html = new TextDecoder().decode(plain);
-        progress = 1;
+        progress = 1; phase = "open";
         return html;
       })();
       loading.catch(function () { /* reported when the reader is opened */ });
       return loading;
     }
 
-    function showProgress() {
-      if (reader.hidden || html) return;
+    const mo = function (n) { return (n / 1e6).toFixed(1).replace(".", ",") + " Mo"; };
+    let loadingBuilt = false;
+    function showProgress(force) {
+      if (reader.hidden || (html && !force)) return;
       loadingEl.hidden = false;
+      if (!loadingBuilt) {
+        loadingBuilt = true;
+        loadingEl.innerHTML = '<svg class="r-heart" viewBox="0 0 32 29" aria-hidden="true"><path d="M16 28.5S1 19.6 1 9.3C1 4.6 4.6 1 9 1c3 0 5.6 1.7 7 4.1C17.4 2.7 20 1 23 1c4.4 0 8 3.6 8 8.3C31 19.6 16 28.5 16 28.5z"/></svg>'
+          + '<div class="r-title"></div><div class="r-pc">0 %</div><div class="r-track"><div class="r-fill"></div></div><div class="r-sub"></div>';
+      }
       const pc = Math.round(progress * 100);
-      loadingEl.innerHTML = "Ouverture du livre… " + pc + ' %<div class="r-track"><div class="r-fill" style="width:' + pc + '%"></div></div>';
+      loadingEl.querySelector(".r-pc").textContent = pc + " %";
+      loadingEl.querySelector(".r-fill").style.width = pc + "%";
+      loadingEl.querySelector(".r-title").textContent =
+        phase === "download" ? "Ton livre arrive…" : phase === "decrypt" ? "Presque prêt…" : "C’est prêt ♥";
+      loadingEl.querySelector(".r-sub").textContent =
+        phase === "download" ? (total ? mo(Math.min(got, total)) + " sur " + mo(total) : "")
+        : phase === "decrypt" ? "On déverrouille les pages" : "Ouverture du livre";
     }
 
     function build() {
@@ -1020,15 +1041,21 @@ const PAYLOAD = {
       if (!html) {
         showProgress();
         try { await loading; } catch (e) {
-          loadingEl.hidden = false;
+          loadingEl.hidden = false; loadingBuilt = false;
           loadingEl.textContent = e && e.message === "download"
             ? "Le livre n’a pas pu être chargé. Vérifie la connexion puis réessaie."
             : "Le livre n’a pas pu être ouvert.";
           return;
         }
       }
-      loadingEl.hidden = true;
-      if (!built) { build(); scroller.scrollTop = 0; }
+      if (!built) {
+        if (!loadingEl.hidden) {          // the reader waited: show 100 % before the (synchronous) build
+          showProgress(true);
+          await new Promise(function (r) { setTimeout(r, 350); });
+        }
+        loadingEl.hidden = true;
+        build(); scroller.scrollTop = 0;
+      } else loadingEl.hidden = true;
     }
 
     document.getElementById("rBack").addEventListener("click", function () {
