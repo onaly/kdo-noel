@@ -1,0 +1,34 @@
+# Script de chiffrement : reste uniquement en local
+encrypt.js
+
+# Secrets / environnement
+.env
+.env.*
+*.env
+
+# Fichiers de notes (ne jamais y laisser traîner l'URL ou le mot de passe)
+notes*
+Notes*
+NOTES*
+*.notes
+*-notes.*
+*_notes.*
+*.note
+memo*
+todo*
+TODO*
+
+# Fichiers temporaires
+index.html.tmp
+.DS_Store
+Thumbs.db
+
+# Carte imprimable avec QR code (reste en local)
+carte/
+
+# Ne jamais committer le livre en clair
+*.pdf
+livre.bin.tmp
+livre*.html
+livre-word/
+*.docx
