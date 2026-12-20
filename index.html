@@ -267,7 +267,8 @@
   .letter-cta {
     pointer-events: auto;
     margin-top: .15rem;
-    padding: .45rem 1rem .5rem;
+    padding: .5rem 1rem .55rem;
+    line-height: 1.3;
     border: 0;
     border-radius: 3px;
     background: var(--red);
@@ -283,6 +284,7 @@
     transition: opacity .4s ease, transform .4s ease, background .15s ease;
     -webkit-tap-highlight-color: transparent;
   }
+  @media (max-width: 350px) { .letter-cta { font-size: 10.5px; padding-left: .7rem; padding-right: .7rem; } }
   .letter-cta.show { opacity: 1; transform: none; animation: nudge 1.6s ease-in-out 1s infinite; }
   .letter-cta:hover { background: var(--red-dark); }
   .letter-cta:active { transform: translate(2px, 3px); box-shadow: none; }
@@ -467,6 +469,15 @@
   .r-fill { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--red-deep), var(--red)); transition: width .3s ease; }
   .r-sub { font-size: 13px; color: #8a5a5a; font-variant-numeric: tabular-nums; min-height: 1.5em; }
 
+  .r-resume { position: absolute; z-index: 4; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(92vw, 400px); display: flex; flex-direction: column; gap: .65rem; padding: .9rem 1rem; border-radius: 18px;
+    background: rgba(109,9,17,.96); color: #fff; font: 600 15px/1.35 var(--sans); box-shadow: 0 8px 28px rgba(60,0,8,.35); text-align: center; }
+  .r-resume[hidden] { display: none; }
+  .r-resume .row { display: flex; gap: .6rem; justify-content: center; }
+  .r-resume button { font: 700 14px var(--sans); border-radius: 99px; padding: .55rem 1.1rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .r-resume .yes { border: 0; background: #fff; color: var(--red-deep); }
+  .r-resume .no { border: 1.5px solid rgba(255,255,255,.55); background: transparent; color: #fff; }
+
   /* ---------- Reduced motion: simple fades only ---------- */
   @media (prefers-reduced-motion: reduce) {
     .particles { display: none; }
@@ -505,7 +516,7 @@
         <div class="letter-heart" id="letterHeart">
           <svg viewBox="0 0 32 29"><path d="M16 28.5S1 19.6 1 9.3C1 4.6 4.6 1 9 1c3 0 5.6 1.7 7 4.1C17.4 2.7 20 1 23 1c4.4 0 8 3.6 8 8.3C31 19.6 16 28.5 16 28.5z"/></svg>
         </div>
-        <button type="button" class="letter-cta" id="letterCta" hidden>Clique ici</button>
+        <button type="button" class="letter-cta" id="letterCta" hidden>Clique ici<br>pour découvrir ton cadeau</button>
       </div>
       <div class="pocket pocket-left"></div>
       <div class="pocket pocket-right"></div>
@@ -532,6 +543,10 @@
     <div class="r-progress" id="rProg"></div>
     <button type="button" class="r-back" id="rBack" aria-label="Retour à la lettre">←</button>
     <div class="r-label" id="rLabel" aria-hidden="true"></div>
+    <div class="r-resume" id="rResume" hidden role="dialog" aria-label="Reprendre la lecture">
+      <div>Reprendre là où tu t’étais arrêtée&nbsp;?</div>
+      <div class="row"><button type="button" class="yes" id="rResumeYes">Reprendre ♥</button><button type="button" class="no" id="rResumeNo">Depuis le début</button></div>
+    </div>
     <div class="r-scroll" id="rScroll">
       <div class="r-loading" id="rLoading" role="status"></div>
       <div id="rBook"></div>
@@ -894,7 +909,7 @@ const PAYLOAD = {
       letterHeart.classList.add("show");
       await wait(500);
     }
-    // No automatic redirect: the visitor clicks "Clique ici".
+    // No automatic redirect: the visitor clicks the button.
     envelope.removeAttribute("aria-hidden");
     cta.hidden = false;
     void cta.offsetWidth;
@@ -1027,6 +1042,62 @@ const PAYLOAD = {
       });
       scroller.addEventListener("scroll", onScroll, { passive: true });
       onScroll();
+      setupResume(Array.from(items));
+    }
+
+    /* ---------- Remember where the reader stopped (kept in this phone's browser only, never sent anywhere) ---------- */
+    const KEY = "kdo-lecture";
+    function store() { try { return window.localStorage; } catch (e) { return null; } }
+    function sig(el) { return (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 32); }
+    let saveTimer = 0, resumeOn = false, savingOn = false, blocks = [];
+    function savePosition() {
+      const st = store(); if (!st || !savingOn || !blocks.length) return;
+      try {
+        const max = scroller.scrollHeight - scroller.clientHeight, y = scroller.scrollTop;
+        if (y < scroller.clientHeight * 1.2) return;                    // still on the cover: nothing to remember
+        if (max - y < 60) { st.removeItem(KEY); return; }               // finished: next time starts from the top
+        const top = scroller.getBoundingClientRect().top + 40;
+        let i = 0;
+        while (i < blocks.length - 1 && blocks[i].getBoundingClientRect().bottom <= top) i++;
+        st.setItem(KEY, JSON.stringify({ i: i, s: sig(blocks[i]), p: Math.round(y / max * 10000) / 10000 }));
+      } catch (e) { /* storage full or blocked: ignore */ }
+    }
+    function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(savePosition, 500); }
+
+    function setupResume(items) {
+      blocks = items; savingOn = true;
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") savePosition(); });
+      window.addEventListener("pagehide", savePosition);
+      scroller.addEventListener("scroll", scheduleSave, { passive: true });
+      const st = store(); let pos = null;
+      try { pos = st && JSON.parse(st.getItem(KEY) || "null"); } catch (e) { pos = null; }
+      if (!pos || typeof pos.i !== "number") return;
+      const box = document.getElementById("rResume");
+      const y0 = scroller.scrollTop;
+      savingOn = false;                                                 // do not overwrite the saved spot until she chooses
+      box.hidden = false; resumeOn = true;
+      function close() { box.hidden = true; resumeOn = false; savingOn = true; scroller.removeEventListener("scroll", onAway); }
+      function onAway() { if (Math.abs(scroller.scrollTop - y0) > 160) close(); }
+      scroller.addEventListener("scroll", onAway, { passive: true });
+      document.getElementById("rResumeNo").onclick = close;
+      document.getElementById("rResumeYes").onclick = async function () {
+        close(); savingOn = false;
+        let el = items[pos.i]; if (el && sig(el) !== pos.s) el = null;   // the book was updated since: fall back to the percentage
+        const imgs = Array.from(bookEl.querySelectorAll("img"));
+        imgs.forEach(function (im) { im.loading = "eager"; });          // so the heights above the spot are final
+        await Promise.race([Promise.all(imgs.map(function (im) { return im.decode ? im.decode().catch(function () {}) : null; })), wait(1500)]);
+        for (let k = 0; k < items.length && (el ? items[k] !== el : k < items.length * (pos.p || 0)); k++) items[k].classList.add("in");
+        if (el) el.classList.add("in");
+        let moved = false;
+        const stop = function () { moved = true; };
+        ["touchstart", "wheel", "mousedown", "keydown"].forEach(function (ev) { scroller.addEventListener(ev, stop, { once: true, passive: true }); });
+        const go = function () {
+          if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24;
+          else scroller.scrollTop = (pos.p || 0) * (scroller.scrollHeight - scroller.clientHeight);
+        };
+        go();
+        setTimeout(function () { if (!moved) go(); savingOn = true; }, 600);    // images/videos may still shift things slightly
+      };
     }
 
     let ticking = false, lastLabel = "", labelTimer = 0;
