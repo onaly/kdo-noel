@@ -267,8 +267,7 @@
   .letter-cta {
     pointer-events: auto;
     margin-top: .15rem;
-    padding: .5rem 1rem .55rem;
-    line-height: 1.3;
+    padding: .45rem 1rem .5rem;
     border: 0;
     border-radius: 3px;
     background: var(--red);
@@ -284,7 +283,6 @@
     transition: opacity .4s ease, transform .4s ease, background .15s ease;
     -webkit-tap-highlight-color: transparent;
   }
-  @media (max-width: 350px) { .letter-cta { font-size: 10.5px; padding-left: .7rem; padding-right: .7rem; } }
   .letter-cta.show { opacity: 1; transform: none; animation: nudge 1.6s ease-in-out 1s infinite; }
   .letter-cta:hover { background: var(--red-dark); }
   .letter-cta:active { transform: translate(2px, 3px); box-shadow: none; }
@@ -516,7 +514,7 @@
         <div class="letter-heart" id="letterHeart">
           <svg viewBox="0 0 32 29"><path d="M16 28.5S1 19.6 1 9.3C1 4.6 4.6 1 9 1c3 0 5.6 1.7 7 4.1C17.4 2.7 20 1 23 1c4.4 0 8 3.6 8 8.3C31 19.6 16 28.5 16 28.5z"/></svg>
         </div>
-        <button type="button" class="letter-cta" id="letterCta" hidden>Clique ici<br>pour découvrir ton cadeau</button>
+        <button type="button" class="letter-cta" id="letterCta" hidden>Clique ici</button>
       </div>
       <div class="pocket pocket-left"></div>
       <div class="pocket pocket-right"></div>
