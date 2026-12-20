@@ -787,18 +787,19 @@ const PAYLOAD = {
     return out;
   }
 
-  async function decryptPayload(password) {
-    if (!PAYLOAD || !PAYLOAD.salt || !PAYLOAD.iv || !PAYLOAD.ct) throw new Error("no-payload");
-    if (!(PAYLOAD.iter >= MIN_ITERATIONS)) throw new Error("bad-params");
+  async function decryptPayload(password, payload) {
+    const PAYLOAD_ = payload || PAYLOAD;
+    if (!PAYLOAD_ || !PAYLOAD_.salt || !PAYLOAD_.iv || !PAYLOAD_.ct) throw new Error("no-payload");
+    if (!(PAYLOAD_.iter >= MIN_ITERATIONS)) throw new Error("bad-params");
     const enc = new TextEncoder();
     const baseKey = await crypto.subtle.importKey(
       "raw", enc.encode(password.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", hash: "SHA-256", salt: b64ToBytes(PAYLOAD.salt), iterations: PAYLOAD.iter },
+      { name: "PBKDF2", hash: "SHA-256", salt: b64ToBytes(PAYLOAD_.salt), iterations: PAYLOAD_.iter },
       baseKey, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     // Throws (OperationError) if the password is wrong: the GCM tag does not verify.
     const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: b64ToBytes(PAYLOAD.iv) }, key, b64ToBytes(PAYLOAD.ct));
+      { name: "AES-GCM", iv: b64ToBytes(PAYLOAD_.iv) }, key, b64ToBytes(PAYLOAD_.ct));
     return { text: new TextDecoder().decode(plain), key: key };
   }
 
@@ -933,18 +934,29 @@ const PAYLOAD = {
       return out;
     }
 
-    function start(info, key) {
+    async function run(info, key) {
+      progress = 0; got = 0; phase = "download"; total = info.size + 28;
+      const blob = await fetchEncrypted(info.file, total);
+      phase = "decrypt"; progress = Math.max(progress, 0.97); showProgress();
+      // AES-GCM is authenticated: this returns the exact original bytes or throws.
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.subarray(0, 12) }, key, blob.subarray(12));
+      // Extra check: SHA-256 fingerprint of the original file, computed by encrypt.js.
+      if (hex(await crypto.subtle.digest("SHA-256", plain)) !== info.sha256) throw new Error("integrity");
+      html = new TextDecoder().decode(plain);
+      progress = 1; phase = "open";
+    }
+
+    // retry (optional): called once if the book does not match the page, which happens when a phone still holds an
+    // older copy of this page after the book was updated. It fetches the current page and derives the key again.
+    function start(info, key, retry) {
       if (loading) return loading;
       loading = (async function () {
-        total = info.size + 28;
-        const blob = await fetchEncrypted(info.file, total);
-        phase = "decrypt"; progress = Math.max(progress, 0.97); showProgress();
-        // AES-GCM is authenticated: this returns the exact original bytes or throws.
-        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.subarray(0, 12) }, key, blob.subarray(12));
-        // Extra check: SHA-256 fingerprint of the original file, computed by encrypt.js.
-        if (hex(await crypto.subtle.digest("SHA-256", plain)) !== info.sha256) throw new Error("integrity");
-        html = new TextDecoder().decode(plain);
-        progress = 1; phase = "open";
+        try { await run(info, key); }
+        catch (e) {
+          if (!retry || (e && e.message === "download")) throw e;
+          const fresh = await retry(); retry = null;
+          await run(fresh.info, fresh.key);
+        }
         return html;
       })();
       loading.catch(function () { /* reported when the reader is opened */ });
@@ -1079,7 +1091,20 @@ const PAYLOAD = {
     try {
       const res = await decryptPayload(password);
       secret = parseSecret(res.text);
-      if (secret && secret.type === "book") Book.start(secret, res.key);   // download + decrypt during the animation
+      if (secret && secret.type === "book") {
+        let pw = password;
+        Book.start(secret, res.key, async function () {
+          // This page came from an older cache than the book: read the current page (and refresh the cache) and start over.
+          try {
+            const r = await fetch(location.href.split("#")[0], { cache: "reload" });
+            const m = (await r.text()).match(/\/\* PAYLOAD:BEGIN \*\/\s*const PAYLOAD = (\{[\s\S]*?\});\s*\/\* PAYLOAD:END \*\//);
+            const res2 = await decryptPayload(pw, JSON.parse(m[1]));
+            const sec2 = parseSecret(res2.text);
+            if (!sec2 || sec2.type !== "book") throw new Error("retry");
+            return { info: sec2, key: res2.key };
+          } finally { pw = null; }
+        });   // download + decrypt during the animation
+      }
     } catch (err) {
       secret = null;
     }
