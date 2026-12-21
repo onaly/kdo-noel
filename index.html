@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "UQFKW8lYtuQ5fBb0Mme83w==",
-  "iv": "YG3TVxupZI/8Sbnm",
-  "ct": "n6kWmJiJMr4+ci3Qvmxa3MtT0CXLKNtwvj0y9+/X8O5KtitIvt9c1WKAVGtAK/n+94i2JZaZJYIpmvkf+wLaDCK0OR2UsJJFwXnGY1KlkPRFDxk7avi/ypTKVMKVZB+4lAErIyqcB64vhvsYo+IJWxnRf7fALSFI52J5x7hMvm3npfnl5ITC5SUVjh0tYh9x7C8g91Af72umzB5lfI8="
+  "salt": "UNwJKQjrYBDavuUXaNZavg==",
+  "iv": "v93RSD94cS5DM11E",
+  "ct": "YjmlelUuiFljh2e/7iwQv3tgqpsstxJrehQxD9zvqZF0dHBYZODm1Cj93xVj0EEtbRUWA2mDfdq/+gfyFRi7M9W6ZIStY9YZvDkZ6joAfefnXa21w6IUVzMTYmhBXTE3+3X8XokAzIeCZod9RHEhA3BNs7EjQrSCS1BLwNRGV9RpYw9AJYCNLk+0q0uBsTgUBCJ3DPM95H1kJpWXM3g="
 };
 /* PAYLOAD:END */
 
@@ -918,6 +918,22 @@ const PAYLOAD = {
     });
   }
 
+  // Same end state as openEnvelope(), without the show: used when the page is refreshed.
+  function envelopeOpenedAtOnce(secret) {
+    document.body.classList.add("opening");
+    envelope.classList.add("open-1", "open-2", "open-3", "open-4");
+    letterText.querySelector(".lt-1").textContent = "Joyeux Noël";
+    letterText.querySelector(".lt-2").textContent = "Mi amor";
+    letterHeart.classList.add("show");
+    envelope.removeAttribute("aria-hidden");
+    const cta = document.getElementById("letterCta");
+    cta.hidden = false; cta.classList.add("show");
+    cta.addEventListener("click", function () {
+      if (secret.type === "url") window.location.replace(secret.url);
+      else Book.open();
+    });
+  }
+
   /* ---------- Encrypted book: download, decrypt, verify, display ---------- */
   const Book = (function () {
     const reader = document.getElementById("reader");
@@ -926,7 +942,7 @@ const PAYLOAD = {
     const loadingEl = document.getElementById("rLoading");
     const labelEl = document.getElementById("rLabel");
     const progEl = document.getElementById("rProg");
-    let loading = null, html = null, progress = 0, built = false, sections = [];
+    let loading = null, html = null, progress = 0, built = false, sections = [], autoResume = false;
     let got = 0, total = 0, phase = "download";   // download -> decrypt -> open
 
     function hex(buf) { return Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
@@ -1085,6 +1101,7 @@ const PAYLOAD = {
       function onAway() { if (Math.abs(scroller.scrollTop - y0) > 160) close(); }
       scroller.addEventListener("scroll", onAway, { passive: true });
       document.getElementById("rResumeNo").onclick = close;
+      const kickAuto = function () { if (autoResume) { autoResume = false; document.getElementById("rResumeYes").onclick(); } };
       document.getElementById("rResumeYes").onclick = async function () {
         close(); savingOn = false;
         let el = items[pos.i]; if (el && sig(el) !== pos.s) el = null;   // the book was updated since: fall back to the percentage
@@ -1103,6 +1120,7 @@ const PAYLOAD = {
         go();
         setTimeout(function () { if (!moved) go(); savingOn = true; }, 600);    // images/videos may still shift things slightly
       };
+      kickAuto();
     }
 
     let ticking = false, lastLabel = "", labelTimer = 0;
@@ -1151,7 +1169,11 @@ const PAYLOAD = {
     });
     reader.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
-    return { start: start, open: open };
+    // Refresh: show the reader at once (no password page, no envelope) and come back to the spot she was reading.
+    function peek() { reader.hidden = false; void reader.offsetWidth; reader.classList.add("show"); showProgress(); }
+    function hide() { reader.classList.remove("show"); reader.hidden = true; }
+    function wantResume() { autoResume = true; }
+    return { start: start, open: open, peek: peek, hide: hide, wantResume: wantResume };
   })();
 
   /* ---------- Submit ---------- */
@@ -1181,6 +1203,7 @@ const PAYLOAD = {
 
     setBusy(true);
     msg.textContent = auto ? "" : "…";
+    if (auto) Book.peek();             // refresh: straight to the book, no password page
     let secret = null;
     try {
       const res = await decryptPayload(password, auto ? await latestPayload() : undefined);
@@ -1203,6 +1226,13 @@ const PAYLOAD = {
       secret = null;
     }
 
+    if (secret !== null && auto && secret.type === "book") {
+      input.value = ""; msg.textContent = ""; input.blur();
+      envelopeOpenedAtOnce(secret);
+      Book.wantResume();
+      Book.open();
+      return;
+    }
     if (secret !== null) {
       savePw(password);
       input.value = "";
@@ -1216,6 +1246,7 @@ const PAYLOAD = {
     }
 
     if (auto) {                        // the remembered password no longer works: forget it and ask again, quietly
+      Book.hide();
       clearPw();
       input.value = "";
       msg.textContent = "";
