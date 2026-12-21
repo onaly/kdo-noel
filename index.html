@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "UmNp8dMj8BQpKmJpny9qAw==",
-  "iv": "ge/GuqfjFFtkFjS+",
-  "ct": "TjAAY3PURGqC/t60M27YpQBEndsPn+BWlMV/VZrcQuq5zFv9hRpT0Mdpnm/WTQJ9HwErGvoBLpZ+I7vnHsyBbK/ZYmIwYeU4BIhgBmtehKMpMiYDdP0xwJGswn14rNeTYw1IbnTggKJitvFK3Z54yWtBt+Wj66Mytp1XCTmKvyO8YlzABAc+gJ7D7WN4vu3E1xf2ItSRwnDiD61hf5Q="
+  "salt": "yYxxNS0OLgmRAagWIeVyvw==",
+  "iv": "6Xr5VNCqMwJMLZJH",
+  "ct": "8PZAMnG5B5pSCaUkIB4ZLxdcziwTM+BjdNBj7GmWvLvUQK/7s7NKNJ/ssUgawhFeXazgljO2MvukZ4UnBl24BhgffXQNC0TB722IXpiXTlZqT4NwMJWvmGLhcq9dDxG+ovIWNKmtlqqhREd38yRPWP3lR/ChFNedRuNl9vrSPoen35TfMNDPj0hrFgE3/tPo6UiKuSXUzoGDN8coTg=="
 };
 /* PAYLOAD:END */
 
@@ -1099,7 +1099,40 @@ const PAYLOAD = {
       });
       scroller.addEventListener("scroll", onScroll, { passive: true });
       onScroll();
+      setupPerf();
       setupResume(Array.from(items));
+    }
+
+    // Performance: (1) looping animations pause when their section is off screen,
+    // (2) sections far from the screen are not laid out/painted (content-visibility), using their measured height.
+    let article = null, cvHold = false, cvTimer = 0;
+    function measureCv() {
+      if (!article || cvHold) return;
+      article.classList.remove("cv");
+      const secs = Array.from(article.querySelectorAll("section:not(.cover)"));
+      const hs = secs.map(function (s) {                                       // one layout pass, then the writes
+        const c = getComputedStyle(s);                                         // the intrinsic size is the content box: remove padding/border
+        return s.offsetHeight - (parseFloat(c.paddingTop) || 0) - (parseFloat(c.paddingBottom) || 0) - (parseFloat(c.borderTopWidth) || 0) - (parseFloat(c.borderBottomWidth) || 0);
+      });
+      secs.forEach(function (s, i) { if (hs[i] > 0) s.style.containIntrinsicSize = "auto " + hs[i] + "px"; });
+      article.classList.add("cv");
+    }
+    function holdCv(on) {
+      cvHold = on; if (!article) return;
+      if (on) article.classList.remove("cv"); else measureCv();
+    }
+    function setupPerf() {
+      article = bookEl.querySelector(".bk"); if (!article) return;
+      if ("IntersectionObserver" in window) {
+        const aio = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) { e.target.classList.toggle("off", !e.isIntersecting); });
+        }, { root: scroller, rootMargin: "150px 0px" });
+        article.querySelectorAll("section").forEach(function (s) { aio.observe(s); });
+      }
+      if (!("contentVisibility" in document.documentElement.style)) return;
+      const fonts = document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, wait(1500)]) : Promise.resolve();
+      fonts.then(function () { requestAnimationFrame(measureCv); });
+      window.addEventListener("resize", function () { clearTimeout(cvTimer); cvTimer = setTimeout(measureCv, 400); });
     }
 
     /* ---------- Remember where the reader stopped (kept in this phone's browser only, never sent anywhere) ---------- */
@@ -1115,7 +1148,13 @@ const PAYLOAD = {
         if (max - y < 60) { st.removeItem(KEY); return; }               // finished: next time starts from the top
         const top = scroller.getBoundingClientRect().top + 40;
         let i = 0;
-        while (i < blocks.length - 1 && blocks[i].getBoundingClientRect().bottom <= top) i++;
+        while (i < blocks.length - 1) {                                 // sections off screen may not be laid out: test the section first
+          const sec = blocks[i].closest("section");
+          const sr = sec ? sec.getBoundingClientRect() : null;
+          if (sr && sr.bottom <= top) { i++; continue; }
+          if (sr && sr.top > top) break;
+          if (blocks[i].getBoundingClientRect().bottom <= top) i++; else break;
+        }
         st.setItem(KEY, JSON.stringify({ i: i, s: sig(blocks[i]), p: Math.round(y / max * 10000) / 10000 }));
       } catch (e) { /* storage full or blocked: ignore */ }
     }
@@ -1139,7 +1178,7 @@ const PAYLOAD = {
       document.getElementById("rResumeNo").onclick = close;
       const kickAuto = function () { if (autoResume) { autoResume = false; document.getElementById("rResumeYes").onclick(); } };
       document.getElementById("rResumeYes").onclick = async function () {
-        close(); savingOn = false;
+        close(); savingOn = false; holdCv(true);
         let el = items[pos.i]; if (el && sig(el) !== pos.s) el = null;   // the book was updated since: fall back to the percentage
         const imgs = Array.from(bookEl.querySelectorAll("img"));
         imgs.forEach(function (im) { im.loading = "eager"; });          // so the heights above the spot are final
@@ -1154,7 +1193,7 @@ const PAYLOAD = {
           else scroller.scrollTop = (pos.p || 0) * (scroller.scrollHeight - scroller.clientHeight);
         };
         go();
-        setTimeout(function () { if (!moved) go(); savingOn = true; }, 600);    // images/videos may still shift things slightly
+        setTimeout(function () { if (!moved) go(); savingOn = true; holdCv(false); }, 600);    // images/videos may still shift things slightly
       };
       kickAuto();
     }
