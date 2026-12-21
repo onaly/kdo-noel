@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "d+480lRiL+V6nycVf6/5ng==",
-  "iv": "HiyY6Kfzu2FBgfRY",
-  "ct": "3m9VsV+1U2/Ql3A+CbBa0JDgH3m1YqycVwUyF0V+SZ3aP74iddTau2zKflCN7tcq6kC+aFcj5i9i+6TirVdyQmfcWQh07u9UHCo6zaA5Izv6ncZmt6jbyfkG+B811PPPY43QFZQpY03tE5VkDoNDR4oOjYsHK3DWdxSnT9DQZcQc/SE9qk7WsY5ICU9z3+kjOflOisFm8BpMx/6qSis="
+  "salt": "1T+3HSRydvZRh/SY24BiVA==",
+  "iv": "DrylEz7owC88m9uG",
+  "ct": "bBwOx5OpnpVy69GOrsQuEhJXvp+/DMjVluFn8+mlJ/zHheOEQK6dpxa+yiuJiU4LuAQl5+5MSu0w4iqTSTqrLP01KBJDjBcwPygYGSfWSsAtAiLUm5+81aeoxKcsa9Swoql6qioNbXr3oWA0+/TnB1Bek+asJ/1lQ+VvEAVPuBpfLNylJtdMloPbKUXOArkOaWZLUSKdWTDbX5A6fIo="
 };
 /* PAYLOAD:END */
 
@@ -1036,7 +1036,14 @@ const PAYLOAD = {
         if (!a) return;
         e.preventDefault();
         const t = document.getElementById(a.dataset.go);
-        if (t) t.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+        if (!t) return;
+        t.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+        // Re-align once layout has settled (images/fonts finishing below the fold can shift the target).
+        const fix = function () {
+          const d = t.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+          if (Math.abs(d) > 6) scroller.scrollTop += d;
+        };
+        [700, 1500, 2600].forEach(function (ms) { setTimeout(fix, ms); });
       });
       scroller.addEventListener("scroll", onScroll, { passive: true });
       onScroll();
