@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "iq8LD+UPl715Lq+S03O51g==",
-  "iv": "GwH57Seh+w+FSxsJ",
-  "ct": "H7gEfxBm28ZwnwSe401IMDLbxnU/K9V49+E73J6ug9lCmDKxO8P0pxMFpsuVYmdHPAQZfgFTsXfFpCGKLXFJudJClZywEeGlahVfZFPLOSU4L6fSUkjD5hN4u1Whl3vkQpYnHuHTF3Wvior5Pgw/VMQvknFTKP1ShfqlR4GlVMeWSM5Q233285La6e0YbA+TzebiQvqy85002ceKU14="
+  "salt": "X/XgR8AxbvO2dauFl46faQ==",
+  "iv": "nQcMNw5+ZxVq7Hk9",
+  "ct": "MZg1Pjyu3NYyUzUt+xGjqGgLcd9ZGDnReXrSoB+TU0CGkYFS9kCrTWrW0eA67Dt1NUW3zAF85tYkEOFPpor95RFjI7y82ozRZVCrXqOElp6Xy0yDuqnsevtUmorSGlqkx6l06srhXhezZFneE/JrWUK833xqpBayNyHkC2qN2taXy0TpKhAmKssNZ9ykcQjlmclITqEv0rR8FoJTPHk="
 };
 /* PAYLOAD:END */
 
@@ -1029,19 +1029,38 @@ const PAYLOAD = {
         items.forEach(function (el) { if (!held.has(el)) io.observe(el); });
         // Replays every time: plays when the two messages reach mid-screen, resets once they are out of view.
         const list = Array.from(held);
-        let shown = false;
+        let shown = false, locked = false, maxY = 0, lockTimer = 0, lastTY = 0;
+        const unlock = function () { locked = false; clearTimeout(lockTimer); };
         const release = function () {
           if (!list.length) return;
           const sr = scroller.getBoundingClientRect();
           const top = list[0].getBoundingClientRect().top, bot = list[list.length - 1].getBoundingClientRect().bottom;
           const mid = (top + bot) / 2 - sr.top;
           if (bot < sr.top - 40 || top > sr.bottom + 40) {
+            unlock();
             if (shown) { shown = false; list.forEach(function (el) { el.classList.remove("in"); }); }
           } else if (!shown && mid <= sr.height * 0.58) {
             shown = true; list.forEach(function (el) { el.classList.add("in"); });
+            if (!reduceMotion) {            // keep her here until both messages are fully shown
+              locked = true; maxY = scroller.scrollTop + 24;
+              clearTimeout(lockTimer); lockTimer = setTimeout(unlock, 4300);
+            }
+          } else if (locked && scroller.scrollTop > maxY) {
+            scroller.scrollTop = maxY;
           }
         };
         scroller.addEventListener("scroll", release, { passive: true });
+        // no scrolling DOWN while the conversation plays (scrolling up stays free)
+        scroller.addEventListener("wheel", function (e) { if (locked && e.deltaY > 0) e.preventDefault(); }, { passive: false });
+        scroller.addEventListener("touchstart", function (e) { lastTY = e.touches[0].clientY; }, { passive: true });
+        scroller.addEventListener("touchmove", function (e) {
+          const y = e.touches[0].clientY;
+          if (locked && y < lastTY && e.cancelable) e.preventDefault();
+          lastTY = y;
+        }, { passive: false });
+        document.addEventListener("keydown", function (e) {
+          if (locked && (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " " || e.key === "End")) e.preventDefault();
+        });
       }
       // Videos travel inside the decrypted book as base64: turn each into a local blob: URL (no network),
       // and only play them while they are on screen.
