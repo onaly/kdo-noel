@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "9NkUXiCKJiLFouxoVvnR6Q==",
-  "iv": "PZ1+Wy8uDyTPVR0/",
-  "ct": "jCpP2aWfvEWDYkUzQ5JTiuAx4PKctvep74laQzKIcw3HGBpKfk+6Pb25HYsfHDM9sGbppsF7MzhatVsk5Qj8ZZnEEji+tTU5Ksdgl/Jq3EdLLCtibAceb05XbxDZzgNH40HVvVkCBcXqP9g0a46f/P+94GmCw/dEId14hMOO7xYWnK+vchDqAR+4Uzeqto4ASYnETx5eYPg4x+vxHUQ="
+  "salt": "ZmQ8UNvZebRB+Jq6p34htQ==",
+  "iv": "q2jgR0q9NDk28bB1",
+  "ct": "wStaIXpiTxLoH5SFUUtmtDCKfQOLkSrBhKHNfn6Kzb1ElRgrA7DqYKi6Q0Y1mzJi+3gTlz2uWS1/g08m/oPGeUCf/7EG1qZPRKyUhtu6+v8xzvYST8OoERxHNLM/dCM15hcFNKX6whgJX0zk257ljHPkwMxT1A5MykqxLEtcxoalHLGmXo6C0tPxLpHGhfV+wI69nhiic8IvS9JAl2s="
 };
 /* PAYLOAD:END */
 
@@ -1027,18 +1027,19 @@ const PAYLOAD = {
         // The cover conversation (with its "typing…" dots) only starts once the reader begins to scroll.
         const held = new Set(bookEl.querySelectorAll(".cover .msg"));
         items.forEach(function (el) { if (!held.has(el)) io.observe(el); });
+        // Replays every time: plays when the two messages reach mid-screen, resets once they are out of view.
+        const list = Array.from(held);
+        let shown = false;
         const release = function () {
-          if (scroller.scrollTop < 4) return;
-          // wait until the two messages are about at the middle of the screen
-          const list = Array.from(held);
-          if (list.length) {
-            const sr = scroller.getBoundingClientRect();
-            const top = list[0].getBoundingClientRect().top, bot = list[list.length - 1].getBoundingClientRect().bottom;
-            const mid = (top + bot) / 2 - sr.top;
-            if (mid > sr.height * 0.58 && bot > sr.top) return;
+          if (!list.length) return;
+          const sr = scroller.getBoundingClientRect();
+          const top = list[0].getBoundingClientRect().top, bot = list[list.length - 1].getBoundingClientRect().bottom;
+          const mid = (top + bot) / 2 - sr.top;
+          if (bot < sr.top - 40 || top > sr.bottom + 40) {
+            if (shown) { shown = false; list.forEach(function (el) { el.classList.remove("in"); }); }
+          } else if (!shown && mid <= sr.height * 0.58) {
+            shown = true; list.forEach(function (el) { el.classList.add("in"); });
           }
-          scroller.removeEventListener("scroll", release);
-          held.forEach(function (el) { el.classList.add("in"); });
         };
         scroller.addEventListener("scroll", release, { passive: true });
       }
