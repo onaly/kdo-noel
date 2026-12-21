@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "ZmQ8UNvZebRB+Jq6p34htQ==",
-  "iv": "q2jgR0q9NDk28bB1",
-  "ct": "wStaIXpiTxLoH5SFUUtmtDCKfQOLkSrBhKHNfn6Kzb1ElRgrA7DqYKi6Q0Y1mzJi+3gTlz2uWS1/g08m/oPGeUCf/7EG1qZPRKyUhtu6+v8xzvYST8OoERxHNLM/dCM15hcFNKX6whgJX0zk257ljHPkwMxT1A5MykqxLEtcxoalHLGmXo6C0tPxLpHGhfV+wI69nhiic8IvS9JAl2s="
+  "salt": "g0lCOzygUxc7xA6JXBZwIw==",
+  "iv": "mI7iVm3w+WxW52YA",
+  "ct": "FFtCpWqj0qyjaDJJtYr8+0vdv4iDQB0IYFby6+HMwh4/7G49E2k1i5Q4nx4jMNeMw45ot1KOzGN3ouqPPBvu0BziYfuIDHhoR+E6qsUJ62vUbpFNJpQduAs3YCmEeZpuQYwJsfMnyBRrdtnfUJTFjpv43r1RDAIcnpXRQe5FL91gf28AKSdIikfpVkoCeR3vuQ2sg4HH1aNpZpsJU84="
 };
 /* PAYLOAD:END */
 
@@ -1246,7 +1246,6 @@ const PAYLOAD = {
     if (secret !== null && auto && secret.type === "book") {
       input.value = ""; msg.textContent = ""; input.blur();
       envelopeOpenedAtOnce(secret);
-      Book.wantResume();
       Book.open();
       return;
     }
