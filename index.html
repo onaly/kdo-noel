@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "zLoIHC8yl7eIxBoqlpo7NA==",
-  "iv": "z7ke+UQoZD5uWr8w",
-  "ct": "lHOA6xC8XPNWAoJU4JBHsRJCbr6yYPNE7uJEs7WUHqDGlX18wTiMjs3XGImWbsTb7O9rnta0iEEgQ8xunLzCjdx+6ZCGXb/lAi8FfEax+OzOWSmV7m4d4dbrA0Uw4KEtwf8uaw2/OI/fBxe3EBwTW5LMDOOWIaEO/6qCTt1dhO952UXSoGxYD5XK356rkB275e+GmKJl7t6vOzxY9N4="
+  "salt": "Vh3OAniHFnx2PnJ4yD5MqA==",
+  "iv": "9dlNETI+lz8lm4Zw",
+  "ct": "2qyTKIIkPlOktmzUE5mjTZ9cnr+MRGq5Sw6Ye2nVF9Z6Jwr19d2CGvG+4g49cpevV1nw5pWBG3uQZGb4l6EUYB5g3wPINF26/zhAE56HiNRfLU6H5DAtKL1x+eCDlZldFrukNCNLLylHzgbK+mLjItUcTDw5REBBWjk71+LBieHTJWXyeDZPMwOJvfQOx428zKcShMBsazRgIGwT3ro="
 };
 /* PAYLOAD:END */
 
@@ -942,6 +942,7 @@ const PAYLOAD = {
     const loadingEl = document.getElementById("rLoading");
     const labelEl = document.getElementById("rLabel");
     const progEl = document.getElementById("rProg");
+    let jumpEnd = 0;                                            // a jump from the contents is settling until then
     let loading = null, html = null, progress = 0, built = false, sections = [], autoResume = false;
     let got = 0, total = 0, phase = "download";   // download -> decrypt -> open
 
@@ -1161,7 +1162,7 @@ const PAYLOAD = {
         };
         timer = setTimeout(function () { fly(AUTO, bx + bw * .43, by + bh * .30, reduceMotion ? 1 : 5200, function () { free(); next(); }); }, 1600);
       };
-      // Holds the page exactly on this screen while the film plays (first viewing only).
+      // Holds the page exactly on this screen while the film plays (later visits: only slides into place).
       let held = false, filmed = false, freeT = 0, filmT = 0, heroes = [];
       const off = function () { return box.getBoundingClientRect().top - scroller.getBoundingClientRect().top; };
       const hold = function () {
@@ -1172,9 +1173,9 @@ const PAYLOAD = {
         const snap = function (t) {
           if (!held) return;
           if (!t0) t0 = t;
-          const k = reduceMotion ? 1 : Math.min(1, (t - t0) / 500), e = 1 - Math.pow(1 - k, 3);
+          const k = reduceMotion ? 1 : Math.min(1, (t - t0) / 950), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
           scroller.scrollTop += off() - d0 * (1 - e);
-          if (k < 1) requestAnimationFrame(snap); else held = "on";
+          if (k < 1) requestAnimationFrame(snap); else if (filmed) free(); else held = "on";
         };
         requestAnimationFrame(snap);
       };
@@ -1272,7 +1273,7 @@ const PAYLOAD = {
       const film = function () {
         if (reduceMotion || !box.animate) { bloom(); return; }
         stage = "film";
-        const STEP = 2900, START = 700, FILL = START + 4 * STEP + 300, END = FILL + 2600;
+        const STEP = 2900, START = 1200, FILL = START + 4 * STEP + 300, END = FILL + 2600;
         const ids = [0, 1, 2, 6], spot = [[330, 215, -14], [668, 262, 12], [352, 415, 9], [640, 500, -9]];
         const k = under.offsetWidth / rose.w, ox = under.offsetLeft, oy = under.offsetTop, R = rose.p;
         const wide = Math.max.apply(null, ids.map(function (id) { return map.c[id][2] / map.k; }));
@@ -1322,14 +1323,26 @@ const PAYLOAD = {
       });
 
       if ("IntersectionObserver" in window) {
-        new IntersectionObserver(function (es) {
-          const e = es[es.length - 1];
-          if (!e.isIntersecting) { if (seen) { seen = false; reset(); } }
-          else if (e.intersectionRatio >= .55 && !seen) {
-            seen = true; measure(); redraw(); if (!filmed) hold();
-            Promise.all([atlas, ink, sheet].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen && stage === "wait") film(); });
+        // Starts as soon as this screen comes in, but never before the last line of the previous page has been read.
+        const before = box.closest("section").previousElementSibling, line = before && before.querySelector(".closing");
+        let near = false, sure = 0;
+        const enter = function (again) {
+          if (!near || seen || Date.now() < jumpEnd) return;
+          const h = scroller.clientHeight, d = off();
+          if (d > h * .78 || d < -h * .78) return;
+          if (d > 0 && line && line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top > h * .42) return;
+          if (again !== true) {                                          // a jump from the contents may only brush past: confirm
+            if (!sure) sure = setTimeout(function () { sure = 0; enter(true); }, 140);
+            return;
           }
-        }, { root: scroller, threshold: [0, .55, .8] }).observe(box);
+          seen = true; measure(); redraw(); if (!filmed || d > 0) hold();
+          Promise.all([atlas, ink, sheet].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen && stage === "wait") film(); });
+        };
+        scroller.addEventListener("scroll", function () { enter(); }, { passive: true });
+        new IntersectionObserver(function (es) {
+          near = es[es.length - 1].isIntersecting;
+          if (near) enter(); else if (seen) { seen = false; reset(); }
+        }, { root: scroller, threshold: 0 }).observe(box);
       }
       let rw = 0;
       window.addEventListener("resize", function () { if (box.clientWidth !== rw || Math.abs(box.clientHeight - H) > 1) { rw = box.clientWidth; if (seen) { reset(); film(); } } });
@@ -1496,6 +1509,7 @@ const PAYLOAD = {
         e.preventDefault();
         const t = document.getElementById(a.dataset.go);
         if (!t) return;
+        jumpEnd = Date.now() + 2700;
         t.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
         // Re-align once layout has settled (images/fonts finishing below the fold can shift the target).
         const fix = function () {
