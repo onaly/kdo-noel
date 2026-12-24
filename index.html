@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "zB0C1Xo6TmdLLPMAG8wdZg==",
-  "iv": "zdnMY3pz7Dt3Fjei",
-  "ct": "K2sUSgKd8Dwbs94NNojjW8uU5ife9Z7hs6hkDiPB1sppbPHut9A9FUrQp5bjwTYwLowZJ8BSClT6CoyLWBDP6Zj3vQxT5Df7DFxImCCU+UqH5ATbbcY33eOelTdqHoK064OF/BttDQKNlGC5MhlRbi2RSSPCh+GW8KlqGqqyBo2OYo47SM8rCz9fmNq4AVPfLI4/p2aQdvXT4QhSVw=="
+  "salt": "/omXwRcmdef+HZGZ7aBAHA==",
+  "iv": "3iH6AzmdKwint8BG",
+  "ct": "9sRp7qpcQvUfyWdUL+Zng13nCFEYmPH90S99z4VaAFWKXX0ZXQMAJiGW2NbZ4Hw7X74FdIE5XtF4yKiAmIwPwEfFIpLpY1Y/dbiAgXQleVwNszXb7uLq/gk2uSv8q6tw0hA8DBATk5D89EX0SxIRGeoroKarT5vbx/3tUuO/63NZYHHE5su5+7G3MU6GANCDj/jF2XD8vezPFrx9LQ=="
 };
 /* PAYLOAD:END */
 
@@ -1012,93 +1012,255 @@ const PAYLOAD = {
         : phase === "decrypt" ? "On déverrouille les pages" : "Ouverture du livre";
     }
 
-    // Portrait made of words: the bubble names the language and the words under the mouse or finger.
+    // Portrait made of words: opens on the whole picture, zooms into the words, then the reader can
+    // pinch, drag, double-tap, use the buttons, and tap any word to see its language.
     function setupWords() {
       const box = bookEl.querySelector(".lvw"), src = bookEl.querySelector(".lvm");
       if (!box || !src) return;
-      const map = JSON.parse(src.textContent), img = box.querySelector("img");
-      const glow = box.querySelector(".lvg"), tip = box.querySelector(".lvb");
-      const lang = tip.querySelector("small"), word = tip.querySelector("b");
-      let cur = -1, cx = 0, cy = 0, tw = 0, th = 0, raf = 0, next = null, hideT = 0, demoT = 0, used = false;
-      const at = function (x, y) {                       // index of the phrase at a point of the picture
-        const row = map.r[Math.floor(y / map.lh)];
-        if (!row || x < 0 || x > map.w) return -1;
-        for (let i = 0; i < row.length; i += 2) if (x <= row[i + 1]) return row[i];
-        return -1;
+      const map = JSON.parse(src.textContent), pic = box.querySelector(".lvf"), cv = box.querySelector(".lvc");
+      const atlas = box.querySelector(".lva"), ink = box.querySelector(".lvi");
+      const tip = box.querySelector(".lvb"), lang = tip.querySelector("small"), tc = tip.querySelector("canvas");
+      const zin = box.querySelector(".lvp"), zout = box.querySelector(".lvn");
+      const g = cv.getContext("2d"), MAX = 9, AUTO = 4.4, HOME = 1.04;
+      let W = 0, H = 0, bx = 0, by = 0, bw = 0, bh = 0, dpr = 1;      // stage size, picture place at scale 1
+      let s = 1, x = 0, y = 0, raf = 0, anim = 0, sel = null, gap = 14, timer = 0, used = false, playing = false, seen = false;
+
+      const measure = function () {
+        W = box.clientWidth; H = box.clientHeight;
+        bx = pic.offsetLeft - pic.offsetWidth * .45; by = pic.offsetTop; bw = pic.offsetWidth; bh = pic.offsetHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        if (s === 1) { x = bx; y = by; }
+      };
+      const clamp = function () {
+        s = Math.max(1, Math.min(MAX, s));
+        if (s === 1) { x = bx; y = by; return; }
+        x = Math.min(Math.max(0, bx), Math.max(Math.min(W - bw * s, bx), x));
+        y = Math.min(Math.max(0, by), Math.max(Math.min(H - bh * s, by), y));
       };
       const draw = function () {
         raf = 0;
-        const n = next, b = box.getBoundingClientRect(), r = img.getBoundingClientRect();
-        const id = at((n.x - r.left) / r.width * map.w, (n.y - r.top) / r.height * map.h);
-        // The words are tiny: only change after a small movement, so the bubble stays readable.
-        if (id >= 0 && id !== cur && (cur < 0 || n.now || Math.hypot(n.x - cx, n.y - cy) > (n.touch ? 16 : 7))) {
-          cur = id; cx = n.x; cy = n.y;
-          lang.textContent = map.l[id][0]; word.textContent = map.l[id][1];
-          tw = tip.offsetWidth; th = tip.offsetHeight;
+        const u = bw * s / map.w;                                      // screen px per picture px
+        pic.style.transform = "translate3d(" + (x - bx - bw * .45) + "px," + (y - by) + "px,0) scale(" + s + ")";
+        const show = Math.max(0, Math.min(1, (s - 1.5) / .9));          // sharp words take over from the picture
+        cv.style.opacity = show;
+        if (show) {
+          g.setTransform(dpr, 0, 0, dpr, 0, 0);
+          g.globalCompositeOperation = "source-over"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+          const ch = map.ch / map.k * u, lh = map.lh * u;
+          const r0 = Math.max(0, Math.floor(-y / lh) - 1), r1 = Math.min(map.r.length - 1, Math.ceil((H - y) / lh) + 1);
+          for (let r = r0; r <= r1; r++) {
+            const row = map.r[r], top = y + (r + .5) * lh - ch / 2;
+            for (let i = 0; i < row.length; i += 2) {
+              const c = map.c[row[i]], left = x + row[i + 1] * u, w = c[2] / map.k * u;
+              if (left > W) break;
+              if (left + w > 0) g.drawImage(atlas, c[0], c[1], c[2], map.ch, left, top, w, ch);
+            }
+          }
+          g.globalCompositeOperation = "multiply"; g.drawImage(ink, x, y, bw * s, bh * s);
+          g.globalCompositeOperation = "lighter"; g.globalAlpha = .13; g.drawImage(ink, x, y, bw * s, bh * s);
+          if (sel) {
+            const c = map.c[sel.id], left = x + sel.x * u, top = y + (sel.r + .5) * lh - ch / 2, w = c[2] / map.k * u;
+            g.globalAlpha = 1; g.drawImage(atlas, c[0], c[1], c[2], map.ch, left, top, w, ch);
+            g.globalAlpha = .3; g.fillStyle = "#c8842e"; g.beginPath();
+            if (g.roundRect) g.roundRect(left, top + ch * .2, w, ch * .62, ch * .2); else g.rect(left, top + ch * .2, w, ch * .62);
+            g.fill();
+          }
+          g.globalAlpha = 1;
         }
-        if (cur < 0) return;
-        const x = n.x - b.left, y = n.y - b.top, gap = n.touch ? 58 : 24;
-        const left = Math.max(10, Math.min(b.width - tw - 10, x - tw / 2));
-        const top = n.y - gap - th < 10 ? y + gap : y - gap - th;
-        glow.style.transform = "translate3d(" + x + "px," + y + "px,0)";
-        tip.style.transform = "translate3d(" + left + "px," + top + "px,0)";
-        box.classList.add("show");
+        if (sel) {
+          const px = x + sel.px * u, py = y + sel.py * u, tw = sel.w, th = sel.h, up = gap + (sel.word ? lhalf(u) : 0);
+          if (px < -10 || px > W + 10 || py < -10 || py > H + 10) unpick();
+          else {
+            const top = py - up - th < 8 ? py + up : py - up - th;
+            tip.style.transform = "translate3d(" + Math.max(8, Math.min(W - tw - 8, px - tw / 2)) + "px," + top + "px,0)";
+          }
+        }
+        zout.disabled = s <= 1; zin.disabled = s >= MAX;
       };
-      const move = function (x, y, touch, now) {
-        clearTimeout(hideT); next = { x: x, y: y, touch: touch, now: now };
-        if (!raf) raf = requestAnimationFrame(draw);
-      };
-      const hide = function (ms) {
-        clearTimeout(hideT);
-        hideT = setTimeout(function () { box.classList.remove("show"); cur = -1; }, ms);
-      };
-      const take = function () { used = true; clearTimeout(demoT); box.classList.remove("glide"); };
+      const lhalf = function (u) { return map.lh * u / 2; };
+      const redraw = function () { if (!raf) raf = requestAnimationFrame(draw); };
+      const unpick = function () { if (sel) { sel = null; tip.classList.remove("show"); redraw(); } };
 
-      box.addEventListener("pointermove", function (e) { if (e.pointerType === "mouse") { take(); move(e.clientX, e.clientY, false); } });
-      box.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") hide(150); });
-      // Touch: a quick vertical swipe scrolls the page; a tap, a sideways move or a short hold explores the words.
-      let mode = "", sx = 0, sy = 0, t0 = 0;
-      box.addEventListener("touchstart", function (e) {
-        if (e.touches.length > 1) { mode = "scroll"; return; }
-        const t = e.touches[0]; mode = ""; sx = t.clientX; sy = t.clientY; t0 = e.timeStamp;
-      }, { passive: true });
-      box.addEventListener("touchmove", function (e) {
-        const t = e.touches[0];
-        if (!mode) {
-          const dx = Math.abs(t.clientX - sx), dy = Math.abs(t.clientY - sy);
-          mode = e.cancelable && (e.timeStamp - t0 > 160 || dx > dy) ? "explore" : "scroll";
-          if (mode === "scroll") hide(0); else take();
+      // Selects the phrase under a point of the stage. word: the bubble sits on the word, else on the finger.
+      const find = function (sx, sy) {
+        const u = bw * s / map.w, ix = (sx - x) / u, iy = (sy - y) / u, r = Math.floor(iy / map.lh), row = map.r[r];
+        if (!row || ix < 0 || ix > map.w) return null;
+        for (let i = 0; i < row.length; i += 2) {
+          if (ix < row[i + 1] + map.c[row[i]][2] / map.k - 2) return { id: row[i], x: row[i + 1], r: r, px: ix, py: iy };
         }
-        if (mode === "explore") { if (e.cancelable) e.preventDefault(); move(t.clientX, t.clientY, true); }
+        return null;
+      };
+      const pick = function (f, word, space) {
+        if (!f) return;
+        const c = map.c[f.id];
+        if (word) { f.word = true; f.px = f.x + c[2] / map.k / 2; f.py = (f.r + .5) * map.lh; }
+        gap = space;
+        if (!sel || sel.id !== f.id) {
+          lang.textContent = map.l[f.id];
+          tc.width = c[2]; tc.height = map.ch; tc.style.width = c[2] / 2.6 + "px"; tc.style.height = map.ch / 2.6 + "px";
+          const t = tc.getContext("2d"); t.drawImage(atlas, c[0], c[1], c[2], map.ch, 0, 0, c[2], map.ch);
+          t.globalCompositeOperation = "source-in"; t.fillStyle = "#fff3dd"; t.fillRect(0, 0, c[2], map.ch);
+          f.w = tip.offsetWidth; f.h = tip.offsetHeight;
+        } else { f.w = sel.w; f.h = sel.h; }
+        sel = f; tip.classList.add("show"); redraw();
+      };
+      const zoomAt = function (ns, sx, sy) {                             // keeps the point under the fingers in place
+        ns = Math.max(1, Math.min(MAX, ns));
+        x = sx - (sx - x) * ns / s; y = sy - (sy - y) * ns / s; s = ns; clamp(); redraw();
+      };
+      const stop = function () { cancelAnimationFrame(anim); anim = 0; };
+      const fly = function (ns, sx, sy, ms, done) {                      // smooth zoom; the point drifts to the centre
+        stop();
+        const s0 = s, x0 = x, y0 = y, ix = (sx - x) / s, iy = (sy - y) / s;
+        let t0 = 0;
+        const home = ns <= HOME;
+        const s1 = home ? 1 : Math.min(MAX, ns), cx = home ? sx : W / 2, cy = home ? sy : H / 2;
+        const tick = function (t) {
+          if (!t0) t0 = t;
+          const k = Math.min(1, (t - t0) / ms), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+          s = s0 * Math.pow(s1 / s0, e);
+          if (home) { const f = s0 === 1 ? 1 : (s0 - s) / (s0 - 1); x = x0 + (bx - x0) * f; y = y0 + (by - y0) * f; }
+          else { x = sx + (cx - sx) * e - ix * s; y = sy + (cy - sy) * e - iy * s; clamp(); }
+          if (k === 1) { s = s1; clamp(); }
+          redraw();
+          if (k < 1) anim = requestAnimationFrame(tick); else { anim = 0; if (done) done(); }
+        };
+        anim = requestAnimationFrame(tick);
+      };
+      const glide = function (vx, vy) {                                  // inertia after a drag
+        let last = performance.now();
+        const tick = function (t) {
+          const dt = Math.min(40, t - last); last = t;
+          x += vx * dt; y += vy * dt; const f = Math.pow(.995, dt); vx *= f; vy *= f; clamp(); redraw();
+          anim = Math.hypot(vx, vy) > .03 ? requestAnimationFrame(tick) : 0;
+        };
+        stop(); anim = requestAnimationFrame(tick);
+      };
+      const take = function () { used = true; clearTimeout(timer); if (playing) { playing = false; stop(); } };
+      const toggle = function (sx, sy) { unpick(); if (s > 1.3) fly(1, sx, sy, 700); else fly(AUTO, sx, sy, 800); };
+
+      const near = function (id) {                                       // that phrase, closest to the middle of the screen
+        const u = bw * s / map.w; let best = null, bd = 1e9;
+        map.r.forEach(function (row, r) {
+          for (let i = 0; i < row.length; i += 2) if (row[i] === id) {
+            const d = Math.hypot(x + (row[i + 1] + map.c[id][2] / map.k / 2) * u - W / 2, y + (r + .5) * map.lh * u - H / 2);
+            if (d < bd) { bd = d; best = { id: id, x: row[i + 1], r: r }; }
+          }
+        });
+        return best;
+      };
+      const play = function () {
+        if (used || playing || s !== 1) return;
+        playing = true;
+        const ids = [0, 2, 3]; let k = 0;
+        const next = function () {
+          if (used) return;
+          if (k < ids.length) { pick(near(ids[k++]), true, 8); timer = setTimeout(next, 1700); } else { playing = false; unpick(); }
+        };
+        timer = setTimeout(function () { fly(AUTO, bx + bw * .43, by + bh * .30, reduceMotion ? 1 : 5200, next); }, 1600);
+      };
+      const reset = function () { take(); used = false; stop(); unpick(); s = 1; measure(); redraw(); };
+
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(function (es) {
+          const e = es[es.length - 1];
+          if (!e.isIntersecting) { if (seen) { seen = false; reset(); } }
+          else if (e.intersectionRatio >= .8 && !seen) {
+            seen = true; measure(); redraw();
+            Promise.all([atlas, ink].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen) play(); });
+          }
+        }, { root: scroller, threshold: [0, .8] }).observe(box);
+      }
+      let rw = 0;
+      window.addEventListener("resize", function () { if (box.clientWidth !== rw || Math.abs(box.clientHeight - H) > 1) { rw = box.clientWidth; if (seen) reset(); } });
+
+      const pos = function (t) { const b = box.getBoundingClientRect(); return [t.clientX - b.left, t.clientY - b.top]; };
+      // Touch
+      let mode = "", start = null, t0 = 0, last = null, vx = 0, vy = 0, lt = 0, pd = 0, pm = null, tapT = 0, tapP = null, hideT = 0;
+      box.addEventListener("touchstart", function (e) {
+        if (e.target.closest("button")) return;
+        clearTimeout(hideT);
+        if (e.touches.length === 2) {
+          take(); stop(); mode = "pinch"; const a = pos(e.touches[0]), b = pos(e.touches[1]);
+          pd = Math.hypot(a[0] - b[0], a[1] - b[1]); pm = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; e.preventDefault(); return;
+        }
+        if (e.touches.length > 2) return;
+        if (!playing) stop();
+        mode = ""; start = last = pos(e.touches[0]); t0 = lt = e.timeStamp; vx = vy = 0;
+      }, { passive: false });
+      box.addEventListener("touchmove", function (e) {
+        if (e.target.closest("button")) return;
+        if (mode === "pinch" && e.touches.length >= 2) {
+          e.preventDefault(); const a = pos(e.touches[0]), b = pos(e.touches[1]);
+          const d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          x += m[0] - pm[0]; y += m[1] - pm[1]; zoomAt(s * d / (pd || d), m[0], m[1]); pd = d; pm = m; return;
+        }
+        if (mode === "scroll" || mode === "pinch") return;
+        const p = pos(e.touches[0]);
+        if (!mode) {
+          const dx = Math.abs(p[0] - start[0]), dy = Math.abs(p[1] - start[1]);
+          if (dx + dy < 6) { if (e.cancelable && (s > 1 && used || e.timeStamp - t0 > 160)) e.preventDefault(); return; }
+          // Whole picture (or before she takes control): a quick vertical swipe scrolls the page.
+          const swipe = dy >= dx && e.timeStamp - t0 <= 160;
+          mode = !e.cancelable || (swipe && (s === 1 || !used)) ? "scroll" : s > 1 ? "pan" : "explore";
+          if (mode === "scroll") return;
+          take(); if (mode === "pan") unpick();
+        }
+        if (e.cancelable) e.preventDefault();
+        if (mode === "pan") {
+          const dx = p[0] - last[0], dy = p[1] - last[1], dt = Math.max(1, e.timeStamp - lt);
+          x += dx; y += dy; const want = y; clamp();
+          if (want !== y) { scroller.scrollTop -= want - y; last = pos(e.touches[0]); vy = 0; }      // at the edge: the page follows the finger
+          else { last = p; vy = vy * .6 + dy / dt * .4; }
+          vx = vx * .6 + dx / dt * .4; lt = e.timeStamp; redraw();
+        } else if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 14 || !sel) { pick(find(p[0], p[1]), false, 54); last = p; }
+        else if (sel) { const u = bw * s / map.w; sel.px = (p[0] - x) / u; sel.py = (p[1] - y) / u; redraw(); }
       }, { passive: false });
       box.addEventListener("touchend", function (e) {
-        if (!mode) { take(); move(sx, sy, true, true); }     // simple tap
-        if (mode !== "scroll") { if (e.cancelable) e.preventDefault(); hide(2200); }
+        if (e.target.closest("button")) return;
+        if (mode === "pinch") {
+          if (e.cancelable) e.preventDefault();
+          if (e.touches.length === 1) { mode = "pan"; last = pos(e.touches[0]); lt = e.timeStamp; vx = vy = 0; }
+          else if (s < 1.15) fly(1, 0, 0, 250);
+          return;
+        }
+        if (mode === "scroll") return;
+        if (e.cancelable) e.preventDefault();
+        if (mode === "pan") { if (e.timeStamp - lt < 60 && Math.hypot(vx, vy) > .15) glide(vx, vy); return; }
+        if (mode === "explore") { hideT = setTimeout(unpick, 2200); return; }
+        tap(start, e.timeStamp);
       });
-      box.addEventListener("touchcancel", function () { hide(0); });
-      box.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-
-      // Once the face has appeared, the bubble glides over a few words by itself to show the idea.
-      img.addEventListener("transitionend", function () {
-        if (used || reduceMotion) return;
-        const spots = [[0, .42, .19], [2, .34, .33], [3, .52, .36], [1, .44, .47]]; let k = 0;
-        const step = function () {
-          const b = box.getBoundingClientRect();
-          if (used || k >= spots.length || b.bottom < 80 || b.top > innerHeight - 80) { box.classList.remove("glide"); hide(0); return; }
-          const s = spots[k++]; let best = null, bd = 1e9;
-          map.r.forEach(function (row, j) {
-            for (let i = 0; i < row.length; i += 2) if (row[i] === s[0]) {
-              const x = row[i + 1] - 18, y = (j + .5) * map.lh, d = Math.hypot(x - s[1] * map.w, y - s[2] * map.h);
-              if (d < bd) { bd = d; best = [x, y]; }
-            }
-          });
-          const r = img.getBoundingClientRect();
-          if (k === 2) box.classList.add("glide");
-          move(r.left + best[0] / map.w * r.width, r.top + best[1] / map.h * r.height, false, true);
-          demoT = setTimeout(step, 1500);
-        };
-        step();
-      }, { once: true });
+      box.addEventListener("touchcancel", function () { mode = "scroll"; });
+      const tap = function (p, t) {
+        take();
+        if (tapP && t - tapT < 320 && Math.hypot(p[0] - tapP[0], p[1] - tapP[1]) < 34) { tapP = null; toggle(p[0], p[1]); return; }
+        tapT = t; tapP = p; pick(find(p[0], p[1]), true, s > 2 ? 8 : 30);
+      };
+      // Mouse
+      let down = null, dragged = false;
+      box.addEventListener("mousemove", function (e) {
+        if (e.target.closest("button")) return;
+        const p = pos(e);
+        if (down) {
+          if (!dragged && Math.hypot(p[0] - down[0], p[1] - down[1]) < 4) return;
+          dragged = true; take(); unpick(); x += p[0] - down[0]; y += p[1] - down[1]; down = p; clamp(); redraw(); return;
+        }
+        if (playing) return;
+        const f = find(p[0], p[1]);
+        if (f && (!sel || sel.id !== f.id || sel.r !== f.r || sel.x !== f.x)) pick(f, s > 1.5, s > 1.5 ? 8 : 18);
+      });
+      box.addEventListener("mousedown", function (e) { if (!e.button && !e.target.closest("button")) { e.preventDefault(); take(); stop(); down = pos(e); dragged = false; } });
+      window.addEventListener("mouseup", function (e) { if (down) { const p = pos(e); down = null; if (!dragged) tap(p, e.timeStamp); } });
+      box.addEventListener("mouseleave", function () { if (!playing) unpick(); });
+      box.addEventListener("wheel", function (e) {                       // trackpad pinch or Ctrl + wheel
+        if (!e.ctrlKey) return;
+        e.preventDefault(); take(); stop(); const p = pos(e); zoomAt(s * Math.exp(-e.deltaY * .01), p[0], p[1]);
+      }, { passive: false });
+      ["gesturestart", "gesturechange", "contextmenu"].forEach(function (n) { box.addEventListener(n, function (e) { e.preventDefault(); }); });
+      zin.addEventListener("click", function () { take(); unpick(); if (s === 1) fly(2.4, bx + bw * .43, by + bh * .30, 600); else fly(s * 1.8, W / 2, H / 2, 450); });
+      zout.addEventListener("click", function () { take(); unpick(); fly(s / 1.8 < 1.3 ? 1 : s / 1.8, W / 2, H / 2, 450); });
+      measure(); redraw();
     }
 
     function build() {
