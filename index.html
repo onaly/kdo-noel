@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "aKJtLjyy5fTeSnDDBwSe8w==",
-  "iv": "q79r5voGEjOTjp5L",
-  "ct": "qxKfPYOJSa0b/DDa4aEDrN/sRLJ/ucKXkugyc6x64+a97loMBuuz6W21GzHiWRxHTVJmToyRlubzUVHOa+sbwj3bO6Nu/NWVg/jOATvBSrsmYwA6vnZyviK5DaZ+NKj12eXaB48P9Ps8nohUUnHzzD8MUhMgMAWzd093p7DpO6o3mh5+jCBRhjKQF7ehdiZ4rR9xX7kGaO2a1ExkJ4I="
+  "salt": "yGg6x4vaWBpLG3USgTcDWg==",
+  "iv": "Wy6CA3h0fUNbirKd",
+  "ct": "eNSBRExqE1+U5/YNEUHbVST0Uzwg98puZwL0+cU5hQu7JWbWdpdUVcICdnKzvhEvMrL4FpHzaG8EMH/F7dzqWdqtr2wQ+b1dyo37Kz6SOvjH6zFh7Jawt4nJ/Ctycyq0wPphzclcw4z8xggDyxqZRJM6JUzXrFYqEBAmK+ZCYuu4XH+kHfY37z92RPH+4uqNUx/mR9zmLe3/vkEfJcg="
 };
 /* PAYLOAD:END */
 
@@ -1197,7 +1197,7 @@ const PAYLOAD = {
         };
         requestAnimationFrame(snap);
       };
-      const free = function () { held = false; clearTimeout(freeT); scroller.style.overflowY = ""; };
+      const free = function () { held = false; clearTimeout(freeT); scroller.style.overflowY = ""; if (stage === "done") box.classList.add("next"); };
       const block = function (e) { if (held && e.cancelable) e.preventDefault(); };
       scroller.addEventListener("wheel", block, { passive: false });
       scroller.addEventListener("touchmove", block, { passive: false });
@@ -1208,7 +1208,8 @@ const PAYLOAD = {
       const reset = function () {
         turn++; hush(2.5); take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
         heroes.forEach(function (h) { h.remove(); }); heroes = [];
-        box.classList.remove("bloom", "ask", "done"); pic.style.opacity = 0; wipe(); measure(); redraw();
+        box.classList.remove("bloom", "ask", "done", "next"); box.querySelector(".lvs0").style.opacity = "";
+        box.querySelector(".lvs0").getAnimations && box.querySelector(".lvs0").getAnimations().forEach(function (a) { a.cancel(); }); pic.style.opacity = 0; wipe(); measure(); redraw();
       };
 
       // The rose: every word is a small quad drawn by the graphics chip, moving from its place on the rose
@@ -1294,7 +1295,7 @@ const PAYLOAD = {
         const f = gl ? soft(FLY * .8, 1100) : soft(300, 1500), out = soft(FLY * .8 + 900, 1300);
         pic.style.opacity = Math.max(gone ? .01 : 0, f); glc.style.opacity = 1 - out;   // barely there once the words fly, so that the phone has it ready
         if (out < 1) garden = requestAnimationFrame(tend);
-        else { wipe(); stage = "done"; filmed = true; box.classList.add("done"); play(); }
+        else { wipe(); stage = "done"; filmed = true; box.classList.add("done", "seen"); play(); }
       };
       // Opening: each phrase appears large, alone, then settles where the rose will be; they reach their
       // exact place on the petals while the rest fills in.
@@ -1338,9 +1339,13 @@ const PAYLOAD = {
       if (back) back.addEventListener("click", function () { turn++; hush(.8); });
       const film = function () {
         sing();
-        if (reduceMotion || !box.animate) { bloom(); return; }
+        if (reduceMotion || !box.animate) {
+          const m = box.querySelector(".lvs0"); stage = "film"; m.style.opacity = 1;
+          filmT = setTimeout(function () { m.style.opacity = 0; bloom(); }, 5000); return;
+        }
         stage = "film";
-        const STEP = 2900, START = 1200, FILL = START + 4 * STEP + 300, END = FILL + 2600;
+        const STEP = 2900, START = 6400, FILL = START + 4 * STEP + 300, END = FILL + 2600;
+        box.querySelector(".lvs0").animate([{ opacity: 0 }, { opacity: 0, offset: .16 }, { opacity: 1, offset: .36 }, { opacity: 1, offset: .84 }, { opacity: 0 }], { duration: START - 100 });
         const ids = [0, 1, 2, 6], spot = [[330, 215, -14], [668, 262, 12], [352, 415, 9], [640, 500, -9]];
         const k = under.offsetWidth / rose.w, ox = under.offsetLeft, oy = under.offsetTop, R = rose.p;
         const wide = Math.max.apply(null, ids.map(function (id) { return map.c[id][2] / map.k; }));
@@ -1383,6 +1388,13 @@ const PAYLOAD = {
         askT = setTimeout(function () { box.classList.add("ask"); freeT = setTimeout(free, 15000); }, reduceMotion ? 300 : 3900);
         cancelAnimationFrame(garden); garden = requestAnimationFrame(tend);
       };
+      const on = box.querySelector(".lvn");                             // way out once the picture has been explored
+      ["touchstart", "touchmove", "touchend", "mousedown"].forEach(function (n) { on.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true }); });
+      on.addEventListener("click", function (e) {
+        e.stopPropagation(); take();
+        const to = box.closest("section").nextElementSibling;
+        if (to) to.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      });
       box.addEventListener("click", function () {
         if (stage !== "rose" || !box.classList.contains("ask")) return;
         stage = "fly"; clearTimeout(freeT); box.classList.remove("bloom", "ask");
@@ -1391,13 +1403,14 @@ const PAYLOAD = {
 
       if ("IntersectionObserver" in window) {
         // Starts as soon as this screen comes in, but never before the last line of the previous page has been read.
-        const before = box.closest("section").previousElementSibling, line = before && before.querySelector(".closing");
-        let near = false, sure = 0;
+        const before = box.closest("section").previousElementSibling, line = before && Array.from(before.querySelectorAll(".closing, li")).pop();
+        let near = false, sure = 0, late = 0;
         const enter = function (again) {
-          if (!near || seen || Date.now() < jumpEnd) return;
+          if (!near || seen) return;
+          if (Date.now() < jumpEnd) { clearTimeout(late); late = setTimeout(enter, jumpEnd - Date.now() + 30); return; }
           const h = scroller.clientHeight, d = off();
           if (d > h * .78 || d < -h * .78) return;
-          if (d > 0 && line && line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top > h * .42) return;
+          if (d > 0 && line && line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top > h * .5) return;
           if (again !== true) {                                          // a jump from the contents may only brush past: confirm
             if (!sure) sure = setTimeout(function () { sure = 0; enter(true); }, 140);
             return;
@@ -1405,7 +1418,10 @@ const PAYLOAD = {
           seen = true; measure(); redraw(); if (!filmed || d > 0) hold();
           Promise.all([atlas, ink, sheet, pic.querySelector("img")].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen && stage === "wait") film(); });
         };
-        scroller.addEventListener("scroll", function () { enter(); }, { passive: true });
+        scroller.addEventListener("scroll", function () {
+          enter();
+          if (seen && now && off() < -scroller.clientHeight * .5) { turn++; hush(2.5); }      // on to the prologue: the music fades out
+        }, { passive: true });
         new IntersectionObserver(function (es) {
           near = es[es.length - 1].isIntersecting; if (near) loadTune();
           if (near) enter(); else if (seen) { seen = false; reset(); }
@@ -1574,9 +1590,11 @@ const PAYLOAD = {
         const a = e.target.closest("a[data-go]");
         if (!a) return;
         e.preventDefault();
-        const t = document.getElementById(a.dataset.go);
+        let t = document.getElementById(a.dataset.go);
         if (!t) return;
-        jumpEnd = Date.now() + 2700;
+        const first = t.previousElementSibling && t.previousElementSibling.querySelector(".lvw:not(.seen)");
+        if (first) t = first;                                   // the message comes first, the first time
+        jumpEnd = Date.now() + (first ? 1600 : 2700);
         t.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
         // Re-align once layout has settled (images/fonts finishing below the fold can shift the target).
         const fix = function () {
