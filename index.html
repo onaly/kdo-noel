@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "uSyNdWZcR7al3Roax4QqWA==",
-  "iv": "bIdWyBRVPMWBLO9Y",
-  "ct": "f5wDunuINQVAfpoJlQlk5rhBQr0lHTghZMUu923OPPy6ljcPY1D0oR6aILW1BfPYtDbIIHkqxLqCnqH8yiHFi4yQNQ5mE+yXb2KsW4gSWnT2+wYxFD5sUQ2Jjcqlsn/GxSDsiNDnKrcszf21yrmouNMzky9rSXC3lBJ/4vEIEb2k/geof7anLJR6NtU/Te3olXcOSuXX5D72U88fXA=="
+  "salt": "N4iiTLoZvmPAJb9AoYL6Vw==",
+  "iv": "2aW03WVwZyEBKYJW",
+  "ct": "t3HyJiHbQgNueR+5J0Z2rDyqdr40f21ZDF+2IqL3aMokoh3YkaDR18YquZfW+hTRaLDfdrDbGgwDGD8tXL+w/NfYTB3qN9Qkwg/vnULjWXK23k7e0hZsjriezY2GLsthxEffdRHEzfAHslbOT3T2Z2SBScTMz9iTExsTmtkR48OCQXqOcZbiWw9llyDUVng0iaprQPaYSHEz1jhhg1U="
 };
 /* PAYLOAD:END */
 
@@ -1059,11 +1059,11 @@ const PAYLOAD = {
             }
           }
           g.globalCompositeOperation = "multiply"; g.drawImage(ink, x, y, bw * s, bh * s);
-          g.globalCompositeOperation = "lighter"; g.globalAlpha = .13; g.drawImage(ink, x, y, bw * s, bh * s);
+          g.globalCompositeOperation = "lighter"; g.globalAlpha = .07; g.drawImage(ink, x, y, bw * s, bh * s);
           if (sel) {
             const c = map.c[sel.id], left = x + sel.x * u, top = y + (sel.r + .5) * lh - ch / 2, w = c[2] / map.k * u;
-            g.globalAlpha = 1; g.drawImage(atlas, c[0], c[1], c[2], map.ch, left, top, w, ch);
-            g.globalAlpha = .3; g.fillStyle = "#c8842e"; g.beginPath();
+            g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(tc, left, top, w, ch);
+            g.globalCompositeOperation = "lighter"; g.globalAlpha = .3; g.fillStyle = "#b0703c"; g.beginPath();
             if (g.roundRect) g.roundRect(left, top + ch * .2, w, ch * .62, ch * .2); else g.rect(left, top + ch * .2, w, ch * .62);
             g.fill();
           }
@@ -1100,7 +1100,7 @@ const PAYLOAD = {
           lang.textContent = map.l[f.id];
           tc.width = c[2]; tc.height = map.ch; tc.style.width = c[2] / 2.6 + "px"; tc.style.height = map.ch / 2.6 + "px";
           const t = tc.getContext("2d"); t.drawImage(atlas, c[0], c[1], c[2], map.ch, 0, 0, c[2], map.ch);
-          t.globalCompositeOperation = "source-in"; t.fillStyle = "#fff3dd"; t.fillRect(0, 0, c[2], map.ch);
+          t.globalCompositeOperation = "source-in"; t.fillStyle = "#ffdba6"; t.fillRect(0, 0, c[2], map.ch);
           f.w = tip.offsetWidth; f.h = tip.offsetHeight;
         } else { f.w = sel.w; f.h = sel.h; }
         sel = f; tip.classList.add("show"); redraw();
@@ -1180,8 +1180,8 @@ const PAYLOAD = {
         "vec2 h=a.xy*k;z+=vec2(h.x*cos(n)-h.y*sin(n),h.x*sin(n)+h.y*cos(n));" +
         "gl_Position=vec4(z.x/uR.x*2.-1.,1.-z.y/uR.y*2.,0.,1.);v=a.zw;" +
         "float l=d.x+.45*pow(max(0.,sin(c.x*.0045+c.y*.003-uK.z*1.5)),14.)*(1.-m);" +
-        "vec3 gold=mix(vec3(.42,.17,.06),vec3(1.,.85,.56),pow(clamp(l,0.,1.),.8))*min(1.,l*1.7+.06);" +
-        "q=vec4(mix(gold,e.rgb,m)+f*.12*vec3(1.,.8,.5),d.y>.5?p:smoothstep(.02,.2,t));}";
+        "vec3 gold=mix(vec3(.42,.20,.10),vec3(1.,.84,.61),pow(clamp(l,0.,1.),.8))*min(1.,l*2.3+.10);" +
+        "q=vec4(mix(gold,e.rgb,m)+f*.10*vec3(1.,.78,.5),d.y>.5?p:smoothstep(.02,.2,t));}";
       const FS = "#version 300 es\nprecision mediump float;in vec2 v;in vec4 q;uniform sampler2D tx;out vec4 o;void main(){float a=min(1.,texture(tx,v,-.7).a*1.25)*q.a;o=vec4(q.rgb*a,a);}";
       const prepare = function () {
         if (gl && !gl.isContextLost()) return true;
