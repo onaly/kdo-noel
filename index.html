@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "3Prf67EVdMLg6m9QK2X7OQ==",
-  "iv": "zIccbAKRE+SPkPY2",
-  "ct": "7AC+4/CUtAj1uf08MMJ3l5DBRyThGTrJFN8luXxqGJYJzh+G+O2usjhmqu2St0UT7qNBSE6uSEvrSIIzO3FsCJwRc2A9A74FVdOLeY8CKH4CsAYvVtdnD4eqn916knZHZP8g+3Tk9oSkmYwuP9taZUGesyETWRtPWblksxWqU8ail6MB5YVgYHLKUBtf0xmKy7VJW990px7P+wZ1di0="
+  "salt": "IMg5CYn5ypaZ3YBwvVmX9Q==",
+  "iv": "4cmXnPQkqPmikApQ",
+  "ct": "+Y+5u6P3f9qA902/IIXqryRH2DGH5tNvALBnfY5VveT1Bkwf4OAgyiLW6lCsJww8r3MOXLNq5zERcmBL2rqjAL5wsoizMpqMgX8v5bKiWSDLYgJDEFwzreHaEMadsv1W8U08iWe9ap64Ju32+sIsAehCGEkHfQD+GsmIvdJORJBEfodrqVWtIWstuDIOmgYxZH1KY100iu1VYXdQRcY="
 };
 /* PAYLOAD:END */
 
@@ -942,6 +942,23 @@ const PAYLOAD = {
     const loadingEl = document.getElementById("rLoading");
     const labelEl = document.getElementById("rLabel");
     const progEl = document.getElementById("rProg");
+    // Sound is only allowed after a touch or a click: the player is woken up on the first one.
+    let audio = null, onAudio = null;
+    const wake = function () {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        if (!audio) audio = new AC();
+        const go = function () { if (audio.state === "running" && onAudio) { const f = onAudio; onAudio = null; f(); } };
+        if (audio.state !== "running") audio.resume().then(go, function () {}); else go();
+      } catch (err) { /* no sound */ }
+    };
+    ["click", "touchend", "keydown"].forEach(function (n) { document.addEventListener(n, wake, { capture: true, passive: true }); });
+    document.addEventListener("visibilitychange", function () {     // pauses with the phone, resumes with it
+      if (!audio) return;
+      if (document.hidden) audio.suspend().catch(function () {}); else audio.resume().catch(function () {});
+    });
+
     let jumpEnd = 0;                                            // a jump from the contents is settling until then
     let loading = null, html = null, progress = 0, built = false, sections = [], autoResume = false;
     let got = 0, total = 0, phase = "download";   // download -> decrypt -> open
@@ -1189,7 +1206,7 @@ const PAYLOAD = {
         if (held && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].indexOf(e.key) >= 0 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
       });
       const reset = function () {
-        take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
+        onAudio = null; take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
         heroes.forEach(function (h) { h.remove(); }); heroes = [];
         box.classList.remove("bloom", "ask", "done"); pic.style.opacity = 0; wipe(); measure(); redraw();
       };
@@ -1281,7 +1298,46 @@ const PAYLOAD = {
       };
       // Opening: each phrase appears large, alone, then settles where the rose will be; they reach their
       // exact place on the petals while the rest fills in.
+      // Music: starts with the film, plays to its end even if she reads on, and starts again with the next showing.
+      const song = bookEl.querySelector(".lvs");
+      let tune = null, now = null;
+      const loadTune = function () {
+        if (tune || !song) return tune;
+        const raw = atob(song.textContent), a = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+        const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!OC) return null;
+        tune = new Promise(function (ok, no) { new OC(2, 1, 44100).decodeAudioData(a.buffer, ok, no); });
+        tune.catch(function () {});
+        return tune;
+      };
+      const hush = function (sec) {
+        onAudio = null;
+        if (!now) return;
+        const n = now, t = audio.currentTime; now = null;
+        n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + sec); n.s.stop(t + sec + .05);
+      };
+      let turn = 0;
+      const sing = function () {
+        const id = ++turn, t = loadTune();
+        hush(.4);
+        if (!t) return;
+        t.then(function (buf) {
+          if (id !== turn) return;
+          const start = function () {
+            if (id !== turn) return;
+            try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (err) { /* older phones */ }   // audible even in silent mode
+            const s = audio.createBufferSource(), g = audio.createGain();
+            s.buffer = buf; s.connect(g); g.connect(audio.destination); s.start();
+            now = { s: s, g: g }; s.onended = function () { if (now && now.s === s) now = null; };
+          };
+          if (audio && audio.state === "running") start(); else { onAudio = start; if (audio) wake(); }
+        }, function () {});
+      };
+      const back = document.getElementById("rBack");
+      if (back) back.addEventListener("click", function () { turn++; hush(.8); });
       const film = function () {
+        sing();
         if (reduceMotion || !box.animate) { bloom(); return; }
         stage = "film";
         const STEP = 2900, START = 1200, FILL = START + 4 * STEP + 300, END = FILL + 2600;
@@ -1351,7 +1407,7 @@ const PAYLOAD = {
         };
         scroller.addEventListener("scroll", function () { enter(); }, { passive: true });
         new IntersectionObserver(function (es) {
-          near = es[es.length - 1].isIntersecting;
+          near = es[es.length - 1].isIntersecting; if (near) loadTune();
           if (near) enter(); else if (seen) { seen = false; reset(); }
         }, { root: scroller, threshold: 0 }).observe(box);
       }
