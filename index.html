@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "Vh3OAniHFnx2PnJ4yD5MqA==",
-  "iv": "9dlNETI+lz8lm4Zw",
-  "ct": "2qyTKIIkPlOktmzUE5mjTZ9cnr+MRGq5Sw6Ye2nVF9Z6Jwr19d2CGvG+4g49cpevV1nw5pWBG3uQZGb4l6EUYB5g3wPINF26/zhAE56HiNRfLU6H5DAtKL1x+eCDlZldFrukNCNLLylHzgbK+mLjItUcTDw5REBBWjk71+LBieHTJWXyeDZPMwOJvfQOx428zKcShMBsazRgIGwT3ro="
+  "salt": "3Prf67EVdMLg6m9QK2X7OQ==",
+  "iv": "zIccbAKRE+SPkPY2",
+  "ct": "7AC+4/CUtAj1uf08MMJ3l5DBRyThGTrJFN8luXxqGJYJzh+G+O2usjhmqu2St0UT7qNBSE6uSEvrSIIzO3FsCJwRc2A9A74FVdOLeY8CKH4CsAYvVtdnD4eqn916knZHZP8g+3Tk9oSkmYwuP9taZUGesyETWRtPWblksxWqU8ail6MB5YVgYHLKUBtf0xmKy7VJW990px7P+wZ1di0="
 };
 /* PAYLOAD:END */
 
@@ -1030,7 +1030,8 @@ const PAYLOAD = {
 
       const measure = function () {
         W = box.clientWidth; H = box.clientHeight;
-        bx = pic.offsetLeft - pic.offsetWidth * .45; by = pic.offsetTop; bw = pic.offsetWidth; bh = pic.offsetHeight;
+        const c = getComputedStyle(pic); bw = parseFloat(c.width); bh = parseFloat(c.height);
+        bx = parseFloat(c.left) - bw * .45; by = parseFloat(c.top);
         dpr = Math.min(window.devicePixelRatio || 1, 2.5);
         cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
         if (s === 1) { x = bx; y = by; }
@@ -1160,7 +1161,7 @@ const PAYLOAD = {
           if (used) return;
           if (k < ids.length) { pick(near(ids[k++]), true, 8); timer = setTimeout(next, 1700); } else { playing = false; unpick(); }
         };
-        timer = setTimeout(function () { fly(AUTO, bx + bw * .43, by + bh * .30, reduceMotion ? 1 : 5200, function () { free(); next(); }); }, 1600);
+        timer = setTimeout(function () { fly(AUTO, bx + bw * .43, by + bh * .30, reduceMotion ? 1 : 5200, function () { free(); next(); }); }, 900);
       };
       // Holds the page exactly on this screen while the film plays (later visits: only slides into place).
       let held = false, filmed = false, freeT = 0, filmT = 0, heroes = [];
@@ -1190,13 +1191,13 @@ const PAYLOAD = {
       const reset = function () {
         take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
         heroes.forEach(function (h) { h.remove(); }); heroes = [];
-        box.classList.remove("bloom", "ask", "done"); pic.style.opacity = 0; glc.style.opacity = 1; measure(); redraw();
+        box.classList.remove("bloom", "ask", "done"); pic.style.opacity = 0; wipe(); measure(); redraw();
       };
 
       // The rose: every word is a small quad drawn by the graphics chip, moving from its place on the rose
       // to its place in the portrait. Words that are not on the rose appear while flying.
       let gl = null, prog = null, U = {}, count = 0, garden = 0, askT = 0, born = 0, gone = 0;
-      const VS = "#version 300 es\nin vec4 a;in vec4 b;in vec4 c;in vec4 d;in vec4 e;uniform vec2 uR,uO,uB;uniform vec4 uK;out vec2 v;out vec4 q;" +
+      const VS = "#version 300 es\nin vec4 a;in vec4 b;in vec4 c;in vec4 d;in vec4 e;uniform vec2 uR,uO,uB;uniform vec4 uK;out vec2 v;out vec4 q;out vec3 y;" +
         // a: corner offset (portrait px), uv - b: portrait x,y, random x2 - c: rose x,y,angle,scale - d: rose light, on rose, random x2 - e: portrait colour
         // uK: appear, morph, time, unused - uB: portrait origin - uO: rose origin
         "uniform vec2 uS;" +
@@ -1206,11 +1207,11 @@ const PAYLOAD = {
         "vec2 z=mix(r,g,m)+vec2(-w.y,w.x)*f*(b.w-.35)*.9+vec2(d.z-.5,d.w-.8)*f*uR.x*.35;" +
         "float k=mix(c.w*uS.x,uS.y,m)*(1.+f*(.6+1.6*d.w*d.w));float n=c.z*(1.-m)+f*(d.z-.5)*4.;" +
         "vec2 h=a.xy*k;z+=vec2(h.x*cos(n)-h.y*sin(n),h.x*sin(n)+h.y*cos(n));" +
-        "gl_Position=vec4(z.x/uR.x*2.-1.,1.-z.y/uR.y*2.,0.,1.);v=a.zw;" +
+        "gl_Position=vec4(z.x/uR.x*2.-1.,1.-z.y/uR.y*2.,0.,1.);v=a.zw;y=vec3((b.xy+a.xy)/vec2(1800.,2130.),smoothstep(.55,1.,m));" +
         "float l=d.x+.45*pow(max(0.,sin(c.x*.0045+c.y*.003-uK.z*1.5)),14.)*(1.-m);" +
         "vec3 gold=mix(vec3(.42,.20,.10),vec3(1.,.84,.61),pow(clamp(l,0.,1.),.8))*min(1.,l*2.3+.10);" +
         "q=vec4(mix(gold,e.rgb,m)+f*.10*vec3(1.,.78,.5),d.y>.5?p:smoothstep(.02,.2,t));}";
-      const FS = "#version 300 es\nprecision mediump float;in vec2 v;in vec4 q;uniform sampler2D tx;out vec4 o;void main(){float a=min(1.,texture(tx,v,-.7).a*1.25)*q.a;o=vec4(q.rgb*a,a);}";
+      const FS = "#version 300 es\nprecision mediump float;in vec2 v;in vec4 q;in vec3 y;uniform sampler2D tx,ti;out vec4 o;void main(){float a=min(1.,texture(tx,v,-.7).a*1.25)*q.a;o=vec4(mix(q.rgb,texture(ti,y.xy).rgb,y.z)*a,a);}";
       const prepare = function () {
         if (gl && !gl.isContextLost()) return true;
         gl = glc.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true });
@@ -1249,10 +1250,19 @@ const PAYLOAD = {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.generateMipmap(gl.TEXTURE_2D);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ink);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.uniform1i(gl.getUniformLocation(prog, "tx"), 0); gl.uniform1i(gl.getUniformLocation(prog, "ti"), 1);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         return true;
       };
       const FLY = 4600;
+      const wipe = function () {                                        // no trace of the previous showing
+        glc.style.opacity = 0;
+        if (gl && !gl.isContextLost()) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      };
       const tend = function (t) {                                       // one frame of the rose or of the flight
         if (!born) born = t;
         if (stage === "fly" && !gone) gone = t;
@@ -1263,10 +1273,11 @@ const PAYLOAD = {
           gl.uniform4f(U.uK, reduceMotion ? 1 : Math.min(1, (t - born) / 3600), m, reduceMotion ? 0 : (t - born) / 1000, 0);
           gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
         }
-        const f = Math.max(0, Math.min(1, (m - (gl ? .82 : .1)) / .18));
-        pic.style.opacity = f; if (f === 1) glc.style.opacity = 0;
-        if (m < 1) garden = requestAnimationFrame(tend);
-        else { stage = "done"; filmed = true; box.classList.add("done"); play(); }
+        const el = gone ? t - gone : 0, soft = function (from, ms) { const k = Math.max(0, Math.min(1, (el - from) / ms)); return k * k * (3 - 2 * k); };
+        const f = gl ? soft(FLY * .8, 1100) : soft(300, 1500), out = soft(FLY * .8 + 900, 1300);
+        pic.style.opacity = Math.max(gone ? .01 : 0, f); glc.style.opacity = 1 - out;   // barely there once the words fly, so that the phone has it ready
+        if (out < 1) garden = requestAnimationFrame(tend);
+        else { wipe(); stage = "done"; filmed = true; box.classList.add("done"); play(); }
       };
       // Opening: each phrase appears large, alone, then settles where the rose will be; they reach their
       // exact place on the petals while the rest fills in.
@@ -1312,7 +1323,7 @@ const PAYLOAD = {
       const bloom = function () {
         stage = "rose"; born = gone = 0; prepare();
         glc.width = cv.width; glc.height = cv.height; if (gl) gl.viewport(0, 0, glc.width, glc.height);
-        glc.style.opacity = 1; box.classList.add("bloom");
+        box.classList.add("bloom");
         askT = setTimeout(function () { box.classList.add("ask"); freeT = setTimeout(free, 15000); }, reduceMotion ? 300 : 3900);
         cancelAnimationFrame(garden); garden = requestAnimationFrame(tend);
       };
@@ -1336,7 +1347,7 @@ const PAYLOAD = {
             return;
           }
           seen = true; measure(); redraw(); if (!filmed || d > 0) hold();
-          Promise.all([atlas, ink, sheet].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen && stage === "wait") film(); });
+          Promise.all([atlas, ink, sheet, pic.querySelector("img")].map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () { if (seen && stage === "wait") film(); });
         };
         scroller.addEventListener("scroll", function () { enter(); }, { passive: true });
         new IntersectionObserver(function (es) {
