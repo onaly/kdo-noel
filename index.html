@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "w6+aMIWTYA9ukxNKQcM5Yw==",
-  "iv": "9CKk+pLj6LLWtv9C",
-  "ct": "cmtDzUff6+JSFoIiUQ7oGXLmh2PK3Typm4wG3mcuvn+El7o5PNRVUSzOO5mTaBTHHC4aUbgM9v/r1jWot6TqJ9oe7RaEGzx1qxM8SIPfPKvCVyFjGu8Xrlx5Onv6eK9xD4YEXjqFFu9TT1eCEcOZjE8GZdQ6QFEpYTGmyj3TteKIhoNNs8UqIpTs8f9EyllwRhsgf3AnS63Fkk4hgQ=="
+  "salt": "zB0C1Xo6TmdLLPMAG8wdZg==",
+  "iv": "zdnMY3pz7Dt3Fjei",
+  "ct": "K2sUSgKd8Dwbs94NNojjW8uU5ife9Z7hs6hkDiPB1sppbPHut9A9FUrQp5bjwTYwLowZJ8BSClT6CoyLWBDP6Zj3vQxT5Df7DFxImCCU+UqH5ATbbcY33eOelTdqHoK064OF/BttDQKNlGC5MhlRbi2RSSPCh+GW8KlqGqqyBo2OYo47SM8rCz9fmNq4AVPfLI4/p2aQdvXT4QhSVw=="
 };
 /* PAYLOAD:END */
 
@@ -1012,12 +1012,102 @@ const PAYLOAD = {
         : phase === "decrypt" ? "On déverrouille les pages" : "Ouverture du livre";
     }
 
+    // Portrait made of words: the bubble names the language and the words under the mouse or finger.
+    function setupWords() {
+      const box = bookEl.querySelector(".lvw"), src = bookEl.querySelector(".lvm");
+      if (!box || !src) return;
+      const map = JSON.parse(src.textContent), img = box.querySelector("img");
+      const glow = box.querySelector(".lvg"), tip = box.querySelector(".lvb");
+      const lang = tip.querySelector("small"), word = tip.querySelector("b");
+      let cur = -1, cx = 0, cy = 0, tw = 0, th = 0, raf = 0, next = null, hideT = 0, demoT = 0, used = false;
+      const at = function (x, y) {                       // index of the phrase at a point of the picture
+        const row = map.r[Math.floor(y / map.lh)];
+        if (!row || x < 0 || x > map.w) return -1;
+        for (let i = 0; i < row.length; i += 2) if (x <= row[i + 1]) return row[i];
+        return -1;
+      };
+      const draw = function () {
+        raf = 0;
+        const n = next, b = box.getBoundingClientRect(), r = img.getBoundingClientRect();
+        const id = at((n.x - r.left) / r.width * map.w, (n.y - r.top) / r.height * map.h);
+        // The words are tiny: only change after a small movement, so the bubble stays readable.
+        if (id >= 0 && id !== cur && (cur < 0 || n.now || Math.hypot(n.x - cx, n.y - cy) > (n.touch ? 16 : 7))) {
+          cur = id; cx = n.x; cy = n.y;
+          lang.textContent = map.l[id][0]; word.textContent = map.l[id][1];
+          tw = tip.offsetWidth; th = tip.offsetHeight;
+        }
+        if (cur < 0) return;
+        const x = n.x - b.left, y = n.y - b.top, gap = n.touch ? 58 : 24;
+        const left = Math.max(10, Math.min(b.width - tw - 10, x - tw / 2));
+        const top = n.y - gap - th < 10 ? y + gap : y - gap - th;
+        glow.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+        tip.style.transform = "translate3d(" + left + "px," + top + "px,0)";
+        box.classList.add("show");
+      };
+      const move = function (x, y, touch, now) {
+        clearTimeout(hideT); next = { x: x, y: y, touch: touch, now: now };
+        if (!raf) raf = requestAnimationFrame(draw);
+      };
+      const hide = function (ms) {
+        clearTimeout(hideT);
+        hideT = setTimeout(function () { box.classList.remove("show"); cur = -1; }, ms);
+      };
+      const take = function () { used = true; clearTimeout(demoT); box.classList.remove("glide"); };
+
+      box.addEventListener("pointermove", function (e) { if (e.pointerType === "mouse") { take(); move(e.clientX, e.clientY, false); } });
+      box.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") hide(150); });
+      // Touch: a quick vertical swipe scrolls the page; a tap, a sideways move or a short hold explores the words.
+      let mode = "", sx = 0, sy = 0, t0 = 0;
+      box.addEventListener("touchstart", function (e) {
+        if (e.touches.length > 1) { mode = "scroll"; return; }
+        const t = e.touches[0]; mode = ""; sx = t.clientX; sy = t.clientY; t0 = e.timeStamp;
+      }, { passive: true });
+      box.addEventListener("touchmove", function (e) {
+        const t = e.touches[0];
+        if (!mode) {
+          const dx = Math.abs(t.clientX - sx), dy = Math.abs(t.clientY - sy);
+          mode = e.cancelable && (e.timeStamp - t0 > 160 || dx > dy) ? "explore" : "scroll";
+          if (mode === "scroll") hide(0); else take();
+        }
+        if (mode === "explore") { if (e.cancelable) e.preventDefault(); move(t.clientX, t.clientY, true); }
+      }, { passive: false });
+      box.addEventListener("touchend", function (e) {
+        if (!mode) { take(); move(sx, sy, true, true); }     // simple tap
+        if (mode !== "scroll") { if (e.cancelable) e.preventDefault(); hide(2200); }
+      });
+      box.addEventListener("touchcancel", function () { hide(0); });
+      box.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      // Once the face has appeared, the bubble glides over a few words by itself to show the idea.
+      img.addEventListener("transitionend", function () {
+        if (used || reduceMotion) return;
+        const spots = [[0, .42, .19], [2, .34, .33], [3, .52, .36], [1, .44, .47]]; let k = 0;
+        const step = function () {
+          const b = box.getBoundingClientRect();
+          if (used || k >= spots.length || b.bottom < 80 || b.top > innerHeight - 80) { box.classList.remove("glide"); hide(0); return; }
+          const s = spots[k++]; let best = null, bd = 1e9;
+          map.r.forEach(function (row, j) {
+            for (let i = 0; i < row.length; i += 2) if (row[i] === s[0]) {
+              const x = row[i + 1] - 18, y = (j + .5) * map.lh, d = Math.hypot(x - s[1] * map.w, y - s[2] * map.h);
+              if (d < bd) { bd = d; best = [x, y]; }
+            }
+          });
+          const r = img.getBoundingClientRect();
+          if (k === 2) box.classList.add("glide");
+          move(r.left + best[0] / map.w * r.width, r.top + best[1] / map.h * r.height, false, true);
+          demoT = setTimeout(step, 1500);
+        };
+        step();
+      }, { once: true });
+    }
+
     function build() {
       built = true;
       // The markup comes only from livre.bin, authenticated by AES-GCM with the password-derived key.
       bookEl.innerHTML = html;
       sections = Array.from(bookEl.querySelectorAll("section[data-label]"));
       const items = bookEl.querySelectorAll(".rv");
+      setupWords();
       if (reduceMotion || !("IntersectionObserver" in window)) {
         items.forEach(function (el) { el.classList.add("in"); });
       } else {
