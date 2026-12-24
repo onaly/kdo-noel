@@ -564,9 +564,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "IMg5CYn5ypaZ3YBwvVmX9Q==",
-  "iv": "4cmXnPQkqPmikApQ",
-  "ct": "+Y+5u6P3f9qA902/IIXqryRH2DGH5tNvALBnfY5VveT1Bkwf4OAgyiLW6lCsJww8r3MOXLNq5zERcmBL2rqjAL5wsoizMpqMgX8v5bKiWSDLYgJDEFwzreHaEMadsv1W8U08iWe9ap64Ju32+sIsAehCGEkHfQD+GsmIvdJORJBEfodrqVWtIWstuDIOmgYxZH1KY100iu1VYXdQRcY="
+  "salt": "aKJtLjyy5fTeSnDDBwSe8w==",
+  "iv": "q79r5voGEjOTjp5L",
+  "ct": "qxKfPYOJSa0b/DDa4aEDrN/sRLJ/ucKXkugyc6x64+a97loMBuuz6W21GzHiWRxHTVJmToyRlubzUVHOa+sbwj3bO6Nu/NWVg/jOATvBSrsmYwA6vnZyviK5DaZ+NKj12eXaB48P9Ps8nohUUnHzzD8MUhMgMAWzd093p7DpO6o3mh5+jCBRhjKQF7ehdiZ4rR9xX7kGaO2a1ExkJ4I="
 };
 /* PAYLOAD:END */
 
@@ -1206,7 +1206,7 @@ const PAYLOAD = {
         if (held && ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].indexOf(e.key) >= 0 && !(e.target.closest && e.target.closest("button"))) e.preventDefault();
       });
       const reset = function () {
-        onAudio = null; take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
+        turn++; hush(2.5); take(); used = false; stop(); unpick(); s = 1; stage = "wait"; cancelAnimationFrame(garden); clearTimeout(askT); clearTimeout(filmT); clearTimeout(freeT);
         heroes.forEach(function (h) { h.remove(); }); heroes = [];
         box.classList.remove("bloom", "ask", "done"); pic.style.opacity = 0; wipe(); measure(); redraw();
       };
@@ -1298,7 +1298,7 @@ const PAYLOAD = {
       };
       // Opening: each phrase appears large, alone, then settles where the rose will be; they reach their
       // exact place on the petals while the rest fills in.
-      // Music: starts with the film, plays to its end even if she reads on, and starts again with the next showing.
+      // Music: starts with the film, fades out when she goes elsewhere, and starts again with the next showing.
       const song = bookEl.querySelector(".lvs");
       let tune = null, now = null;
       const loadTune = function () {
