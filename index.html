@@ -459,6 +459,7 @@
   .r-loading { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem;
     padding: 2rem; text-align: center; color: var(--red-deep); font: 15px/1.5 var(--sans); }
   .r-loading[hidden] { display: none; }
+  .r-again { margin-top: 1rem; padding: .8rem 1.9rem; border: 0; border-radius: 99px; background: #b3202a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
   .r-heart { width: 34px; height: 31px; fill: var(--red); animation: rBeat 1.1s ease-in-out infinite; }
   @keyframes rBeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
   .r-title { font-weight: 600; letter-spacing: .02em; }
@@ -564,9 +565,9 @@ const PAYLOAD = {
   "v": 1,
   "kdf": "PBKDF2-SHA256",
   "iter": 600000,
-  "salt": "tCjueC9OAK/QirghmHF92w==",
-  "iv": "zdpA6KngFmwgexFS",
-  "ct": "UU5EVn6H2YyIqEbFG3wH+2NdkYcwwwOUVmM081MI+yYXY/iP9UzF1i5FwPsyv9T2/4bZDTaqpFQsIDerI/3lX3luJIH9PvDLgfZGu5GoeTWjAjQYHebfYHWV+QFe3H3wjAoF1I+BTFVRW+9/l6aj03yoNzz2zshBt9AUIewLNsMtOvJw6pn/G7eQnFZczLGIKHyb9th3mk9aEuJuxXY="
+  "salt": "yPWaMG3OKPpUH85ZtFkEqA==",
+  "iv": "eJw1RCm6DZXNmQFu",
+  "ct": "nwmfxISCFXPP7H28/izm7xk6FxNn4i7xsYJxo3kh9BUE85/LNsWZC4BGJ2ZUvKVnNBAln1G5aNNzChzJSak9I7Be2BsWE+MjRnfDbKdBqR5bAGn7gLbRYxuyxnkFuATDMA4v992i6yn37TKVbuMtm+qDOvCvIpwQ6IJ9YiARzZRaYA2DFP4DRdPV/cKLRrmLMF0kHWC3inzzLrzVUG0="
 };
 /* PAYLOAD:END */
 
@@ -966,6 +967,9 @@ const PAYLOAD = {
     function hex(buf) { return Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
 
     async function fetchEncrypted(file, expected) {
+      try { return await grab(file, expected); } catch (e) { throw new Error("download"); }     // offline, or cut on the way
+    }
+    async function grab(file, expected) {
       const res = await fetch(file, { cache: "no-cache" });
       if (!res.ok) throw new Error("download");
       if (!res.body || !res.body.getReader) return new Uint8Array(await res.arrayBuffer());
@@ -995,8 +999,10 @@ const PAYLOAD = {
 
     // retry (optional): called once if the book does not match the page, which happens when a phone still holds an
     // older copy of this page after the book was updated. It fetches the current page and derives the key again.
+    let again = null, failed = false;                           // to try once more after a failure
     function start(info, key, retry) {
       if (loading) return loading;
+      again = function () { failed = false; loading = null; start(info, key, retry); };
       loading = (async function () {
         try { await run(info, key); }
         catch (e) {
@@ -1006,7 +1012,7 @@ const PAYLOAD = {
         }
         return html;
       })();
-      loading.catch(function () { /* reported when the reader is opened */ });
+      loading.catch(function () { failed = true; });                  // reported when the reader is opened
       return loading;
     }
 
@@ -1726,12 +1732,17 @@ const PAYLOAD = {
     async function open() {
       reader.hidden = false; void reader.offsetWidth; reader.classList.add("show");
       if (!html) {
+        if (failed && again) again();
         showProgress();
         try { await loading; } catch (e) {
           loadingEl.hidden = false; loadingBuilt = false;
           loadingEl.textContent = e && e.message === "download"
             ? "Le livre n’a pas pu être chargé. Vérifie la connexion puis réessaie."
             : "Le livre n’a pas pu être ouvert.";
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "r-again"; btn.textContent = "Réessayer";
+          btn.addEventListener("click", function () { open(); });
+          loadingEl.appendChild(btn);
           return;
         }
       }
